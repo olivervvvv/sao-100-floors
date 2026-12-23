@@ -11,9 +11,10 @@ cross_floor_thread: ""
 prerequisites:
   - "主線《園子為誰而留》已完成（任一結局）"
   - "建議等級 Lv.61–65"
-world_flags_set: []   # 不新增世界旗標；只讀取主線兩個互斥旗標，結果記在任務內變數 amend_method
+world_flags_set:
+  - "flag_f046_order_restored"   # 每位玩家各自記錄；不改變水位、物價與 Boss 戰條件
 ai_assisted: true
-ai_workflow: "AI 依 README 城主府段落、boss.md 第 0 節與主線任務檔草擬；不改動主線結局、水位時段與任何既有旗標；獎勵對齊本層既有支線。待層主審校"
+ai_workflow: "AI 依 README 城主府段落、boss.md 第 0 節與主線任務檔草擬；不改動主線結局、水位時段與任何既有旗標，只新增一個玩家個人旗標；獎勵對齊本層既有支線。待層主審校"
 human_curator: "@olivervvvv"
 ---
 
@@ -21,7 +22,7 @@ human_curator: "@olivervvvv"
 
 > 公告牆上那張令，全城看了幾百年。沒有人發現它的下緣是裁過的。
 
-本檔只讀取 [`world-flags.yaml`](./world-flags.yaml) 的 `flag_f046_sluice_schedule_kept` 與 `flag_f046_gates_forced_open`，不改變水位、物價與 Boss 戰條件。
+本檔讀取 [`world-flags.yaml`](./world-flags.yaml) 的 `flag_f046_sluice_schedule_kept` 與 `flag_f046_gates_forced_open`，完成時寫入玩家個人旗標 `flag_f046_order_restored`；不改變水位、物價與 Boss 戰條件。
 
 ## 1. 劇情核心與情感張力（Synopsis & Stakes）
 
@@ -79,7 +80,7 @@ human_curator: "@olivervvvv"
 
 ## 4. 世界狀態變更、獎勵與跨層伏筆（World Flags & Ripple Effects）
 
-- **寫入狀態旗標**：無。水位、物價、待晴亭、Boss 戰條件一律照主線結局，不因本支線改變。
+- **寫入狀態旗標**：`flag_f046_order_restored`（每位玩家各自記錄，兩個分支都寫入）。水位、物價、待晴亭、Boss 戰條件一律照主線結局，不因本支線改變。
 - **任務內狀態**：完成後記錄 `quest-f046-locked-sluice-order = completed` 與 `amend_method`，供寧知秋、霍廣、鐵匠頭調整對話。
 - **合規獎勵**（Act V 經濟帶內，不發裝備）：
   - 分支 A：6,000 Col、「鎖閘令全文拓本」（道具，無戰鬥數值，可掛於住宅牆面）。
@@ -110,6 +111,8 @@ quest_state_machine:
       note: "持抄件回城主府，選擇補令方式"
     - id: "E_completed"
       terminal: true
+      outcome_event: "quest_f046_locked_sluice_order"
+      flag_note: "world_flag.flag_f046_order_restored = true（宣告見 frontmatter）"
   transitions:
     - from: "S0_locked"
       to: "S1_summoned"

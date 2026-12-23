@@ -81,6 +81,7 @@ persona:
     reads:
       - {flag: "flag_f046_sluice_schedule_kept", effect: "第一次見面就問『誰准你們開的？』，但語氣裡在意的是霍廣有沒有照規矩通知工坊；開放支線《少了一行的鎖閘令》"}
       - {flag: "flag_f046_gates_forced_open", effect: "第一次見面就問『谷裡的帳，誰來賠？』，要求攻略組先聽完工坊的損失清單才談別的；開放支線《少了一行的鎖閘令》"}
+      - {flag: "flag_f046_order_restored", effect: "支線已完成：句子變短，走過公告牆不再停下；可談霍廣的呈文；公開補貼者才會談先祖的事"}
   dialogue_hooks:
     - topic: "水閘與鎖閘令（主線抉擇前）"
       condition: "flag_f046_sluice_schedule_kept 與 flag_f046_gates_forced_open 皆為 false"

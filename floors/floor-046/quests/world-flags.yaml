@@ -39,3 +39,10 @@ flags:
     effects:
       - "該玩家看完「雨後韶華」並收到溫晴的信時寫入；此後不再觸發，第八觀景點框景保留為雨後限定景觀"
       - "溫晴、白榆可依此旗標調整對話（例如溫晴不再隱瞞自己是陳韶華貼身侍女的後人）"
+  - id: "flag_f046_order_restored"
+    default: false
+    scope: "per_player"   # 每位玩家各自記錄；不改變水位、物價等世界狀態
+    set_by: ["quest_f046_locked_sluice_order"]
+    effects:
+      - "該玩家協助城主寧知秋把鎖閘令少掉的一行補回；兩種補令方式都寫入，方式記在任務內變數 amend_method"
+      - "寧知秋、霍廣與湯淬谷鐵匠頭可依此旗標調整對話"
