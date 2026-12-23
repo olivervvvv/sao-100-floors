@@ -68,7 +68,7 @@ human_curator: "@olivervvvv"
   2. 玩家說服的方式二擇一：
      - **A1 疏渠**：清出工坊下游被淤泥與落石堵住的舊排水渠（渠中有竹鼠群與落石，戰鬥與搬運），證明水進谷後有路可走。
      - **A2 帶話**：把霍廣說的舊規逐條轉述（需已在第二幕聽完全文），並帶工坊的人到閘房親眼看那三條上了四十年油的配重鏈。鐵匠頭會說：「這老頭子守了四十年，就是在等人來講這句話。」
-  3. **試排**：工坊點頭後，下一個放水時刻前 60 分鐘，玩家必須親自把「開閘通知」送到工坊，並帶回工坊「池已清空」的回話給霍廣。霍廣準時開閘，水位降到 0.2 m，汀步露出。玩家要在這一次 120 分鐘的低水位內，走汀步到 vp7 待晴亭再回到岸上（往返 900 m），同時看著閘房掛鈴的時間 — 這是在教玩家「回程要算時間」。
+  3. **試排**：工坊點頭後，下一個放水時刻前 60 分鐘，玩家必須親自把「開閘通知」送到工坊，並帶回工坊「池已清空」的回話給霍廣。霍廣準時開閘，水位降到 0.2 m，汀步露出。玩家要在這一次 120 分鐘的低水位內，走汀步經 vp7 合徑月洞到 Boss 大門外，再回到岸上（往返 900 m），同時看著閘房掛鈴的時間 — 這是在教玩家「回程要算時間」。
   4. 試排成功 → **結局 A**。
 
 - **分支 B — 砸開閘門**：
@@ -107,7 +107,7 @@ quest_state_machine:
     viewpoint_trials_passed: []      # 子集：vp1_north_gate / vp3_wind_pavilion / vp4_bamboo_moon_gate
     persuasion_method: null          # null / drain_channel / relay_old_rule
     notice_delivered_for_slot: null  # null / "06:00" / "12:00" / "18:00"
-    trial_crossing_done: false       # 試排時段內汀步往返 vp7 是否完成
+    trial_crossing_done: false       # 試排時段內汀步往返 Boss 大門外是否完成
     chains_broken: 0                 # 0–3
   states:
     - id: "S0_available"
@@ -121,7 +121,7 @@ quest_state_machine:
     - id: "S4A_workshop_persuasion"
       note: "湯淬谷工坊鐵匠頭拒絕；玩家以 A1 疏渠或 A2 帶話說服"
     - id: "S5A_trial_release"
-      note: "工坊點頭；等待下一個放水時刻，先送通知、帶回回話，再於 120 分鐘 low 內完成汀步往返 vp7"
+      note: "工坊點頭；等待下一個放水時刻，先送通知、帶回回話，再於 120 分鐘 low 內完成汀步往返 Boss 大門外（不進門）"
     - id: "S4B_force_confirm"
       note: "玩家在閘房表示要砸閘；霍廣警告一次並背對；系統二次確認"
     - id: "S5B_chains_breaking"

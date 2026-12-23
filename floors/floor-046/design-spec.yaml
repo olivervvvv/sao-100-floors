@@ -53,8 +53,11 @@ floor_layout:
     open_sky: true                  # 露天天井，淨高滿足 ART_DIRECTION_BIBLE 挑高 ≥ 18 m
     door: { name_zh: "Boss 大門", wall: "南", height_m: 9, material: "素木雙扇，銅門釘，無匾無字" }
     pond_diameter_m: 40             # 與 boss.md phase2_reflection.pond_diameter_m 一致
+    entrances: ["boss_gate"]        # 唯一入口；院牆不可攀越、水門有鐵柵、殿後樓梯在擊敗 Boss 前封閉
     water_link: "南牆下鐵柵水門連通水園大池；院內水位隨 environment.yaml#gameplay_modifiers.water_state"
-    observation_pavilions: ["vp6_rock_pavilion", "vp7_rain_pavilion"]   # 倚院牆而建，內側俯瞰殿前池
+    observation_pavilions:          # 在院內倚牆而建，只供 Boss 戰 Phase 2；不是 #labyrinth_solution 的觀景點
+      - { id: "court_east_pavilion", name_zh: "照影亭" }
+      - { id: "court_west_pavilion", name_zh: "待晴亭" }
     exit_after_clear: "殿後樓梯通往第 47 層"
 
 # 0.5 整層座標（v0.4 新增；本計畫原創校準值，未經實機場景驗證）
@@ -82,6 +85,8 @@ map:
     - {id: "bai_ancestral_house", name_zh: "白家祖宅", pos: [0, 18, -1668], zone_tag: field, radius_m: 32}
     - {id: "sluice_house", name_zh: "閘房（三閘）", pos: [330, 18, -1690], zone_tag: field, radius_m: 15}
     - {id: "steel_pillar_rock", name_zh: "孤石鋼柱", pos: [190, 18, -2045], zone_tag: labyrinth, radius_m: 12}
+    - {id: "court_east_pavilion", name_zh: "照影亭（院內東牆，6 m 孤石頂）", pos: [93, 24, -2154], zone_tag: labyrinth, radius_m: 3}
+    - {id: "court_west_pavilion", name_zh: "待晴亭（院內西牆，4 m 土丘頂）", pos: [26, 22, -2154], zone_tag: labyrinth, radius_m: 3}
     - {id: "boss_gate", name_zh: "Boss 大門", pos: [60, 18, -2120], zone_tag: labyrinth, radius_m: 4}
     - {id: "stairs_to_f047", name_zh: "殿後樓梯（第 47 層）", pos: [60, 18, -2203], zone_tag: labyrinth, radius_m: 5}
   areas:                            # 軸對齊矩形，x / z = [最小, 最大]
@@ -94,8 +99,8 @@ map:
     vp3_wind_pavilion: [-130, 18, -1790]
     vp4_bamboo_moon_gate: [460, 18, -1874]
     vp5_dusk_window: [-211, 18, -1940]
-    vp6_rock_pavilion: [93, 24, -2154]          # 6 m 孤石頂
-    vp7_rain_pavilion: [26, 22, -2154]          # 4 m 土丘頂
+    vp6_stream_pavilion: [320, 18, -2030]       # 竹徑東西段旁，距孤石鋼柱約 131 m
+    vp7_joined_paths_gate: [46, 18, -2072]      # Boss 大門外約 50 m
     vp8_builders_frame: [-240, 18, -1760]       # 隱藏；取得造園手稿前不得顯示於地圖
   route_nodes:                      # [x, z]，起點皆為 vp1，終點皆為 Boss 大門
     route_bamboo: [[0, -1700], [180, -1715], [460, -1735], [460, -2030], [130, -2030], [60, -2120]]
@@ -133,13 +138,13 @@ labyrinth_solution:
       frame: "直櫺窗"
       reveals: "route_gallery_bridge 後半段"
       note: "sunset_only：只有黃昏斜陽把窗格影子投到地面時才看得出"
-    - id: "vp6_rock_pavilion"
-      name_zh: "照影亭"
+    - id: "vp6_stream_pavilion"
+      name_zh: "枕流亭"
       frame: "亭柱間"
       reveals: "孤石鋼柱隱藏水道入口（需 water_state = low）"
-    - id: "vp7_rain_pavilion"
-      name_zh: "待晴亭"
-      frame: "亭柱間"
+    - id: "vp7_joined_paths_gate"
+      name_zh: "合徑月洞"
+      frame: "月洞門"
       reveals: "三條路線在無字殿院 Boss 大門前的匯合點"
   hidden_viewpoint:
     id: "vp8_builders_frame"
@@ -179,7 +184,7 @@ return_planning: "走廊橋去的隊伍，回程只能走竹徑（長）或汀�
 risk_reward_routes:
   - id: "route_f046_steel_pillar_channel"
     name_zh: "孤石鋼柱隱藏水道"
-    unlock_condition: "water_state = low，並從 vp6 照影亭讀出入口"
+    unlock_condition: "water_state = low，並從 vp6 枕流亭讀出入口"
     reward: ["溫泉淬火鋼原礦（承接 F048 琳達斯工匠鏈）", "鉚釘碎片（鋼鐵之城錨點採集物）", "白無衣的造園手稿（解鎖第八觀景點）"]
     warning_signals: ["low 時段結束前 10 分鐘，閘房掛鈴響起", "水道壁上的苔線開始滲水"]
     non_lethal_bypass: "水道每 40 m 有一處通往竹徑的爬梯，水位回升時一定有路撤出"
@@ -251,16 +256,16 @@ planting:
       species: [{ id: "peach", name_zh: "桃", count: 2, note: "亭東側，含苞" }]
     - zone: "晚照窗（vp5）"
       species: [{ id: "bamboo", name_zh: "淡竹", count: "一小叢", note: "種在白牆外；黃昏斜陽把竹影與窗格影子一起投在地面，竹影的疏密正好標出真路的轉折" }]
-    - zone: "照影亭（vp6，6 m 孤石）"
+    - zone: "照影亭（Boss 院內，6 m 孤石）"
       species:
         - { id: "black_pine", name_zh: "黑松", count: 1, note: "從孤石側面斜伸向水面，是全園唯一的松" }
         - { id: "moss_fern", name_zh: "青苔與蕨", note: "孤石北面與根部" }
-    - zone: "待晴亭（vp7，4 m 土丘）"
+    - zone: "待晴亭（Boss 院內，4 m 土丘）"
       species: [{ id: "banana", name_zh: "芭蕉", count: 3, note: "亭畔一叢；待晴時聽雨打芭蕉" }]
       gameplay: "light_rain 天候時，芭蕉葉讓雨聲在此處明顯放大，作為音訊地標"
     - zone: "無字殿院（Boss 房）"
       species: []
-      note: "院內刻意不種任何植物，只留石燈籠與靜水；Boss 戰的視線不得被枝葉遮擋"
+      note: "除兩座觀測亭腳下的黑松與芭蕉外，院內刻意不種任何植物，只留石燈籠與靜水；Boss 戰的視線不得被枝葉遮擋"
     - zone: "第八觀景點（vp8）框景"
       species:
         - { id: "crabapple", name_zh: "西府海棠", count: 1, note: "位於淡影唇邊的位置；彩蛋中「顫了兩下」的就是這一枝" }
