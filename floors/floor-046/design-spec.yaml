@@ -1,7 +1,7 @@
-# 第 46 層機讀設計規格（design-spec v0.3-draft）
+# 第 46 層機讀設計規格（design-spec v0.4-draft）
 # 框景與水位數字的單一來源是 environment.yaml#gameplay_modifiers；本檔只引用，不重複定義。
 floor: 46
-version: "0.3-draft"
+version: "0.4-draft"
 provisional: true
 human_curator: "@olivervvvv"
 ai_assisted: true
@@ -26,7 +26,7 @@ floor_layout:
     contains:
       - { id: "transfer_gate", name_zh: "轉移門", location: "中央廣場" }
       - { id: "stairs_from_f045", name_zh: "第 45 層上行樓梯出口", location: "中央廣場" }
-      - { id: "lord_manor", name_zh: "城主府", note: "攻略公告、懸賞、攻略會議", lord: "親王一脈的後人（姓名待定）", hook: "三閘鎖死於高水位的鎖閘令出自城主府；主線兩種抉擇都會動到這道命令，城主態度隨之改變（任務檔後續補）" }
+      - { id: "lord_manor", name_zh: "城主府", note: "攻略公告、懸賞、攻略會議", lord: "寧知秋（親王一脈的後人；npcs/npc-f046-ning-zhiqiu.md）", hook: "三閘鎖死於高水位的鎖閘令出自城主府；主線兩種抉擇都會動到這道命令，城主態度隨之改變（quests/quest-f046-locked-sluice-order.md）" }
       - { id: "flower_street", name_zh: "商店街（花街）", note: "湯屋、點茶茶寮（溫晴）、商行、藥鋪" }
       - { id: "smithy", name_zh: "鐵匠鋪", note: "淬火溫泉水由湯淬谷水車渠引入" }
       - { id: "mansion_quarter", name_zh: "名宅區", note: "陳府舊宅（陳韶華娘家）與富商、文人宅院" }
@@ -56,6 +56,55 @@ floor_layout:
     water_link: "南牆下鐵柵水門連通水園大池；院內水位隨 environment.yaml#gameplay_modifiers.water_state"
     observation_pavilions: ["vp6_rock_pavilion", "vp7_rain_pavilion"]   # 倚院牆而建，內側俯瞰殿前池
     exit_after_clear: "殿後樓梯通往第 47 層"
+
+# 0.5 整層座標（v0.4 新增；本計畫原創校準值，未經實機場景驗證）
+# 路線 nodes 的折線長度與 #routes 的 length_m 相符（誤差 ≤ 1 m）；改節點時要一起重算。
+map:
+  coordinate_system: {origin: "藏春城中央廣場轉移門", x: "東正", z: "南正", y_up: true, scale: "1 unit = 1 m"}
+  radius_m: 2750                    # diameter_km 5.5
+  nodes:                            # pos = [x, y, z]
+    - {id: "transfer_gate", name_zh: "轉移門／中央廣場", pos: [0, 0, 0], zone_tag: safe_zone, radius_m: 60}
+    - {id: "stairs_from_f045", name_zh: "第 45 層上行樓梯出口", pos: [45, 0, 30], zone_tag: safe_zone, radius_m: 8}
+    - {id: "lord_manor", name_zh: "城主府", pos: [-160, 0, -90], zone_tag: safe_zone, radius_m: 55}
+    - {id: "flower_street", name_zh: "商店街（花街）", pos: [60, 0, -270], zone_tag: safe_zone, radius_m: 150}
+    - {id: "tea_house", name_zh: "點茶茶寮", pos: [35, 0, -430], zone_tag: safe_zone, radius_m: 14}
+    - {id: "smithy", name_zh: "鐵匠鋪", pos: [90, 0, 340], zone_tag: safe_zone, radius_m: 25}
+    - {id: "mansion_quarter", name_zh: "名宅區", pos: [-380, 0, 200], zone_tag: safe_zone, radius_m: 160}
+    - {id: "north_land_gate", name_zh: "北陸門", pos: [0, 0, -500], zone_tag: safe_zone, radius_m: 10}
+    - {id: "south_land_gate", name_zh: "南陸門", pos: [0, 0, 500], zone_tag: safe_zone, radius_m: 10}
+    - {id: "east_water_gate", name_zh: "東水門", pos: [600, 0, 0], zone_tag: safe_zone, radius_m: 10}
+    - {id: "west_land_gate", name_zh: "西陸門", pos: [-600, 0, 0], zone_tag: safe_zone, radius_m: 10}
+    - {id: "north_bamboo_willow", name_zh: "竹林與柳岸", pos: [0, 9, -1060], zone_tag: field, radius_m: 420}
+    - {id: "east_water_villages", name_zh: "江南水鄉", pos: [1650, -2, 150], zone_tag: field, radius_m: 750}
+    - {id: "west_osmanthus_slope", name_zh: "桂坡", pos: [-1600, 45, 50], zone_tag: field, radius_m: 700}
+    - {id: "south_quench_valley", name_zh: "湯淬谷", pos: [0, -25, 1600], zone_tag: field, radius_m: 650}
+    - {id: "quench_workshop", name_zh: "淬火工坊", pos: [180, -25, 1500], zone_tag: field, radius_m: 60}
+    - {id: "bai_ancestral_house", name_zh: "白家祖宅", pos: [0, 18, -1668], zone_tag: field, radius_m: 32}
+    - {id: "sluice_house", name_zh: "閘房（三閘）", pos: [330, 18, -1690], zone_tag: field, radius_m: 15}
+    - {id: "steel_pillar_rock", name_zh: "孤石鋼柱", pos: [190, 18, -2045], zone_tag: labyrinth, radius_m: 12}
+    - {id: "boss_gate", name_zh: "Boss 大門", pos: [60, 18, -2120], zone_tag: labyrinth, radius_m: 4}
+    - {id: "stairs_to_f047", name_zh: "殿後樓梯（第 47 層）", pos: [60, 18, -2203], zone_tag: labyrinth, radius_m: 5}
+  areas:                            # 軸對齊矩形，x / z = [最小, 最大]
+    - {id: "hidden_spring_city", x: [-600, 600], z: [-500, 500]}          # floor_layout.central_city.size_m
+    - {id: "celadon_water_garden", x: [-270, 520], z: [-2203, -1700]}
+    - {id: "wordless_hall_court", x: [28, 92], z: [-2203, -2120]}         # floor_layout.boss_room.size_m
+  viewpoints:                       # 對應 #labyrinth_solution.viewpoints
+    vp1_north_gate: [0, 18, -1700]
+    vp2_willow_window: [40, 18, -1725]
+    vp3_wind_pavilion: [-130, 18, -1790]
+    vp4_bamboo_moon_gate: [460, 18, -1874]
+    vp5_dusk_window: [-211, 18, -1940]
+    vp6_rock_pavilion: [93, 24, -2154]          # 6 m 孤石頂
+    vp7_rain_pavilion: [26, 22, -2154]          # 4 m 土丘頂
+    vp8_builders_frame: [-240, 18, -1760]       # 隱藏；取得造園手稿前不得顯示於地圖
+  route_nodes:                      # [x, z]，起點皆為 vp1，終點皆為 Boss 大門
+    route_bamboo: [[0, -1700], [180, -1715], [460, -1735], [460, -2030], [130, -2030], [60, -2120]]
+    route_stepping_stones: [[0, -1700], [40, -1725], [44, -1850], [20, -1980], [60, -2120]]
+    route_gallery_bridge: [[0, -1700], [-130, -1790], [-211, -1900], [-211, -1990], [-120, -2085], [60, -2120]]
+    route_f046_steel_pillar_channel: [[190, -2045], [410, -2045], [450, -2045]]   # 地下，與竹徑東西段平行、相距 15 m；爬梯每 40 m 一座
+  gallery_drop_xz: [-211, -1955]    # 廊橋中段 2.5 m 跌水石台，只能跳下
+  sketch_cache_xz: [410, -2045]     # 造園手稿；距水道入口 220 m（quest-f046-white-blade 第三幕）
+  drainage_nodes: [[330, -1690], [760, -1200], [760, 600], [180, 1500]]   # 水園 → 湯淬谷；繞行東城牆外，不穿城
 
 # 1. 迷宮解法：框景尋路
 labyrinth_solution:
@@ -168,6 +217,8 @@ npc_schedule:
     routine_rule: "茶寮客人閒聊時，會零星透露各觀景點的位置；常客越多，透露越多"
   - npc: "白榆"
     routine_rule: "每日清晨在北門月洞教新手讀框景；water_state = low 時帶人走汀步"
+  - npc: "寧知秋"
+    routine_rule: "每日 07:00 到公告牆換公告；13:00 起在城主府接見陳情與主持攻略會議"
 
 # 7. 植栽配置（園林花木）
 # 原則：南宋宮苑簡約 — 疏植、一角構圖、每區一種主調植物；植物同時是框景路標與地形語言，不是裝飾填充。
