@@ -5,9 +5,9 @@
 import * as THREE from 'three';
 import { COURT, WATERGATE } from './config.js';
 
-const NEAR = { x0: -200, x1: 200, z0: -230, z1: 46, cell: 2.5 };   // 近景網格範圍（南界 = 牆外大池北岸）
+const NEAR = { x0: -200, x1: 200, z0: -230, z1: WATERGATE.outerZ, cell: 2.5 };   // 近景網格範圍（南界 = 牆外大池北岸）
 // 碎石小徑中線（x, z 成對），寬 GRAVEL_W
-const PX = COURT.x + 12, PZN = COURT.zN - 18, PZS = 40;   // 離東西牆 12 m、北牆 18 m（讓出牆外第一排竹叢）
+const PX = COURT.x + 12, PZN = COURT.zN - 18, PZS = COURT.zS + 14;   // 離東西牆 12 m、北牆 18 m（讓出牆外第一排竹叢）
 export const GRAVEL_PATHS = [
   [[-3.4, PZS], [-PX, PZS], [-PX, PZN], [PX, PZN], [PX, PZS], [3.4, PZS]],      // 繞院一圈，南段接到門前石板路兩側
   [[-PX, -20], [-PX - 30, -34], [-PX - 62, -40]],                                 // 西側岔出一條往竹林
@@ -56,7 +56,7 @@ float gW = 0.0, mW = 0.0;`;
   float macro = texture2D(uNoise, p / 53.0).r, fine = texture2D(uNoise, p / 7.0 + 0.31).r, mid = texture2D(uNoise, p / 19.0 + 0.63).r;
   float d = 1e5; for (int i = 0; i < NSEG; i++) d = min(d, sdSeg(p, SEGS[i]));
   gW = 1.0 - smoothstep(${GRAVEL_W.toFixed(2)} - 0.35, ${GRAVEL_W.toFixed(2)} + 0.45, d + (fine - 0.5) * 0.9);
-  // 濕泥：牆腳滴水線（離牆 0–1.6 m）、大池北岸（z > 40）、低窪斑塊（中尺度雜訊）、碎石路肩
+  // 濕泥：牆腳滴水線（離牆 0–1.6 m）、大池北岸（離岸 7 m 內）、低窪斑塊（中尺度雜訊）、碎石路肩
   vec2 q = abs(p - vec2(0.0, ${((COURT.zN + COURT.zS) / 2).toFixed(2)})) - vec2(${COURT.x.toFixed(2)}, ${((COURT.zS - COURT.zN) / 2).toFixed(2)});
   float dw = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
   float drip = 1.0 - smoothstep(0.4, 1.9, dw + (fine - 0.5) * 0.8);
@@ -100,7 +100,7 @@ float gW = 0.0, mW = 0.0;`;
   const fg = new THREE.ShapeGeometry(os).rotateX(-Math.PI / 2);
   { const p2 = fg.attributes.position, u2 = fg.attributes.uv; for (let i = 0; i < p2.count; i++) u2.setXY(i, p2.getX(i), -p2.getZ(i)); }
   const far = new THREE.Mesh(fg, farMat); far.position.y = -0.03; far.receiveShadow = true; far.name = 'outer-land'; root.add(far);
-  // 近景網格東西兩側在大池南方（z > 46）還要一塊：大池兩側（|x| 130–200）
+  // 近景網格東西兩側在大池南方（z > NEAR.z1）還要一塊：大池兩側（|x| 130–200）
   for (const sx of [-1, 1]) {
     const sg = new THREE.PlaneGeometry(70, pz1 - NEAR.z1, 28, Math.round((pz1 - NEAR.z1) / NEAR.cell)).rotateX(-Math.PI / 2);
     sg.translate(sx * 165, 0, (NEAR.z1 + pz1) / 2);

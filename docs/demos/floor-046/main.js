@@ -39,7 +39,7 @@ let msgT = 0;
 function say(text, sec = 3) { const m = $('msg'); m.textContent = text; m.hidden = false; msgT = sec; }
 const boss = createBoss({ scene, world, rig: bossRig, flags, player, say, startPhase });
 const ally = await createAlly({ scene, world, player, boss }); boss.ally = ally;   // 盾衛隊友
-if (startPhase === 1) player.reset(START.x, START.z); else { player.reset(0, -30); ally.place(3, -28); }
+if (startPhase === 1) player.reset(START.x, START.z); else { player.reset(0, -44); ally.place(3, -40); }
 
 // ---------- 狀態 ----------
 const S = {
@@ -56,7 +56,7 @@ function courtClamp(p, R, who = S) {                                       // wh
   const doorCol = open && Math.abs(p.x - GATE.x) <= GATE.halfW - 0.3 - R, band = Math.abs(p.z - WS) < GD + R;
   if (band && doorCol) p.x = clampNum(p.x, GATE.x - GATE.halfW + 0.3 + R, GATE.x + GATE.halfW - 0.3 - R);
   if (who.side === 'out') {
-    p.x = clampNum(p.x, -11.5, 11.5); p.z = Math.min(p.z, 44 - R);
+    p.x = clampNum(p.x, -11.5, 11.5); p.z = Math.min(p.z, WS + 18 - R);
     if (p.z < WS + GD + R) { if (!doorCol) p.z = WS + GD + R; else if (p.z < WS - GD) who.side = 'in'; }
   } else {
     p.x = clampNum(p.x, -COURT.x + 0.45 + R, COURT.x - 0.45 - R); p.z = Math.max(p.z, COURT.zN + 0.45 + R);
@@ -69,7 +69,7 @@ function courtClamp(p, R, who = S) {                                       // wh
     }
   }
 }
-function enterArena() { S.stage = 'arena'; S.side = 'in'; world.clamp = null; world.court.door.set(0); if (!ally.onPlat) ally.place(3, -28); }
+function enterArena() { S.stage = 'arena'; S.side = 'in'; world.clamp = null; world.court.door.set(0); if (!ally.onPlat) ally.place(3, -40); }
 if (S.stage === 'outside') world.clamp = courtClamp; else world.court.door.set(0);
 const nearDoor = () => S.stage === 'outside' && world.court.door.target === 0 && Math.hypot(player.pos.x - GATE.x, player.pos.z - (WS + GD)) < GATE.reach;
 function tryInteract() {
@@ -91,7 +91,7 @@ function setText(el, t) { if (lastText.get(el) !== t) { el.textContent = t; last
 const typing = (e) => { const t = e.target; return !!t && t !== document.body && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)); };
 const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'KeyK', 'Space']);
 // 開場鏡頭：院門外石板路上，看南牆正中緊閉的素木大門；牆頭露出牆外竹梢，身後是水園大池柳岸
-const INTRO = { p: [6.5, 2.2, 42.5], t: [0, 5.6, 26], fov: 52 };
+const INTRO = { p: [6.5, 2.2, WS + 16.5], t: [0, 5.6, WS], fov: 52 };
 S.free = INTRO;
 function start() { if (S.started) return; S.started = true; S.free = null; $('overlay').hidden = true; canvas.focus(); lock(); }
 function lock() {

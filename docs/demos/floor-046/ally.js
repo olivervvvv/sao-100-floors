@@ -79,8 +79,8 @@ export async function createAlly({ scene, world, player, boss }) {
     for (let i = 0; i <= n; i++) { const s = (i / Math.max(n, 1)) * L; if (s < 0.5 || L - s < 0.5) continue; const k = i / n; if (!open(a.x + (b.x - a.x) * k, a.z + (b.z - a.z) * k, R + 0.02)) return false; }
     return true;
   }
-  const nodes = [[0, 29], [0, 23.7], [-9, 23.5], [-18, 23.2], [9.5, 23.5], [18.5, 23.5], [0, -24.2], [0, -29]];
-  for (const s of [-1, 1]) nodes.push([s * 24.2, 21.5], [s * 24.4, 5], [s * 22.95, -4], [s * 22.95, -20.7], [s * 18, -24.2], [s * 27, -24], [s * 21, -30], [s * 10, -29], [s * 17, -36]);
+  const nodes = [[0, COURT.zS + 3], [0, COURT.zS - 2.3], [0, 28], [0, 23.5], [0, -24.2], [0, -29], [0, -38], [0, -46]];
+  for (const s of [-1, 1]) nodes.push([s * 9.5, 28], [s * 19, 28], [s * 9.5, 23.5], [s * 19, 23.5], [s * 24.4, 22.5], [s * 31, 29], [s * 31, 14], [s * 24.4, 5], [s * 31, 0], [s * 22.95, -4], [s * 22.95, -20.7], [s * 31, -16], [s * 18, -24.2], [s * 27, -24], [s * 31, -30], [s * 21, -30], [s * 10, -29], [s * 17, -38], [s * 31, -42], [s * 10, -46], [s * 24, -47]);
   for (let i = 1; i < 5; i++) { const x = world.lanterns[i].pos.x; for (const s of [-1, 1]) nodes.push([x + s * 2.2, -24.2], [x + s * 2.0, -20.95]); }
   const N = nodes.map(([x, z]) => V(x, 0, z)); let links = null, linkKey = -1;
   function buildLinks() { linkKey = world.extraColliders.length; links = N.map((a, i) => N.map((b, j) => (i !== j && clear(a, b) ? flat(a, b) : 0))); }
@@ -123,7 +123,7 @@ export async function createAlly({ scene, world, player, boss }) {
   }
 
   // ---------- 判斷該站哪裡 ----------
-  const okSpot = (q) => Math.abs(q.x) < 28 && q.z > -51 && q.z < 4 && pondSdf(q.x, q.z) > 2.8 && open(q.x, q.z, R + 0.1);
+  const okSpot = (q) => Math.abs(q.x) < 38 && q.z > PLATFORM.zNorth + 1 && q.z < PLATFORM.zSouth - 1.5 && pondSdf(q.x, q.z) > 2.8 && open(q.x, q.z, R + 0.1);
   function escape(c, r) { // 離開以 c 為中心、半徑 r 的危險圈：挑最近的安全點
     let best = null, bd = Infinity; for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2, q = V(c.x + Math.sin(a) * r, 0, c.z + Math.cos(a) * r); const d = flat(q, A.pos); if (d < bd && okSpot(q)) { bd = d; best = q; } } return best;
   }
@@ -132,10 +132,10 @@ export async function createAlly({ scene, world, player, boss }) {
     for (const s of [Math.sign(la) || 1, -(Math.sign(la) || 1)]) { const q = V(b.x + d.x * al + n.x * s * w, 0, b.z + d.z * al + n.z * s * w); if (okSpot(q)) return q; } return null;
   }
   const front = V(); let frontT = 0;
-  function frontSpot(dt) { // 贔屓正面 7.6 m；盡量站在殿側，把牠引離池邊（離池太近，仰翻窗口只剩 2 秒）
+  function frontSpot(dt) { // 贔屓正面 7.6 m；盡量站在離池遠的那一側，把牠引離池邊（離池太近，仰翻窗口只剩 2 秒）
     frontT -= dt; const b = boss.root.position; if (frontT > 0 && flat(front, b) > 6.5 && flat(front, b) < 9.5) return front;
     frontT = 0.8; const cand = []; const base = Math.atan2(A.pos.x - b.x, A.pos.z - b.z);
-    for (let i = -6; i <= 6; i++) { const a = base + i * 0.26, q = V(b.x + Math.sin(a) * 7.6, 0, b.z + Math.cos(a) * 7.6); if (okSpot(q)) cand.push([Math.abs(i) * 0.5 + (q.z + 33) * 0.25, q]); }
+    for (let i = -6; i <= 6; i++) { const a = base + i * 0.26, q = V(b.x + Math.sin(a) * 7.6, 0, b.z + Math.cos(a) * 7.6); if (okSpot(q)) cand.push([Math.abs(i) * 0.5 + Math.max(0, 14 - pondSdf(q.x, q.z)) * 0.25, q]); }
     cand.sort((p, q) => p[0] - q[0]); front.copy(cand.length ? cand[0][1] : A.pos); return front;
   }
 
@@ -152,11 +152,11 @@ export async function createAlly({ scene, world, player, boss }) {
       if (this.order >= 0 && (ph !== 2 || leavingPond || (boss.p2.bites > this.orderBites && !boss.p2.lead))) this.order = -1;   // 這一口結束，喊位作廢
       if (ctx.stage !== 'arena' || !this.onPlat) { // 開場：跟著玩家推門進院、繞池上平台
         const back = player.forward(), g = V(player.pos.x - back.x * 1.7 + back.z * 1.1, 0, player.pos.z - back.z * 1.7 - back.x * 1.1);
-        const crossing = this.side !== ctx.playerSide; const goal = crossing ? V(0, 0, ctx.playerSide === 'in' ? 22.6 : 29) : ctx.stage === 'arena' ? V(player.pos.x, 0, Math.min(player.pos.z, 3)) : g;
+        const crossing = this.side !== ctx.playerSide; const goal = crossing ? V(0, 0, COURT.zS + (ctx.playerSide === 'in' ? -3.4 : 3)) : ctx.stage === 'arena' ? V(player.pos.x, 0, Math.min(player.pos.z, PLATFORM.zSouth - 1.5)) : g;
         const far = flat(this.pos, goal); if ((far > 0.9 || this.speed > 0.5) && far > 0.25 && !(crossing && !world.court.door.isOpen)) moveTo(goal, far > 9 ? EVADE : player.moving || far > 3 ? RUN : WALK, dt); else this.speed = 0;
         if (!this.moved) look = V(0, 0, 20);
       } else if (ph === 0 || entering || leavingPond) { // 贔屓上岸或回池：讓開石坡與走道，舉盾戒備
-        const g = V(9.5, 0, -30.5); if (flat(this.pos, g) > 0.4) moveTo(g, RUN, dt); else this.speed = 0; look = b; guard = !this.moved;
+        const g = V(13, 0, -40); if (flat(this.pos, g) > 0.4) moveTo(g, RUN, dt); else this.speed = 0; look = b; guard = !this.moved;
       } else if (ph === 2) {
         const l = this.order >= 0 ? world.lanterns[this.order] : null, g = l ? guardSpot(l) : HOME, d = flat(this.pos, g);
         if (d > 0.1) moveTo(g, l ? DASH : RUN, dt); else this.speed = 0;

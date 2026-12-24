@@ -1,4 +1,4 @@
-// 第 46 層｜爬山廊：從無字殿台基兩側出發，先沿殿側走平，再貼著東西院牆往南爬高，接到臨池雙亭（東：照影亭 6 m；西：待晴亭 4 m）。
+// 第 46 層｜爬山廊：從無字殿台基兩側出發，先沿殿側走平，再貼著東西院牆往南爬高，接到臨池雙亭（東：照影亭 9 m；西：待晴亭 6 m）。
 // 零件全部用 F046 套件：K02 柱、K07 廊頂、K12 勾欄；爬坡段用「沿坡剪切」的矩陣（柱子仍垂直、廊頂與欄杆順坡），底座是粉牆＋石級。
 // 西廊的爬坡段平時是塌的（石級散落、無頂），世界旗標 sluice_schedule_kept 成立（霍廣修好）才完整。
 import * as THREE from 'three';
@@ -52,7 +52,7 @@ export function buildGallery({ root, G, instanced, stoneMat, rockMat, slabGeomet
     const inX = x - side * Q.half;
     box(Math.min(xh, inX), Math.max(xh, inX), -0.05, y0 - 0.12, Q.zLeg - Q.half, Q.zLeg + Q.half, baseMat);
     box(Math.min(xh, x + side * Q.half), Math.max(xh, x + side * Q.half), y0 - 0.12, y0, Q.zLeg - Q.half - 0.06, Q.zLeg + Q.half + 0.06);
-    run(V(xh + side * 0.2, y0, Q.zLeg), V(inX, y0, Q.zLeg), 4);
+    run(V(xh + side * 0.2, y0, Q.zLeg), V(inX, y0, Q.zLeg), Math.round((Q.x - Q.half - HALL.halfW) / 4.1));
     // 轉角一間與靠牆平段
     run(V(x, y0, Q.zLeg - Q.colHalf), V(x, y0, Q.zRise), 2, { railSides: [side] });
     box(x - Q.half - 0.06, x + Q.half + 0.06, y0 - 0.12, y0, Q.zLeg + Q.half, Q.zRise);
@@ -67,10 +67,10 @@ export function buildGallery({ root, G, instanced, stoneMat, rockMat, slabGeomet
       steps.push(new THREE.Matrix4().compose(V(x, top - 0.16, z), q, V(Q.half * 2 + 0.12, 0.32, dz + 0.02)));
     }
     const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), stone, steps.length); steps.forEach((M, i) => im.setMatrixAt(i, M)); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; im.name = 'gallery-steps'; root.add(im);
-    if (whole) run(V(x, y0, Q.zRise), V(x, y1, Q.zTop), 6, { firstCol: false });
+    if (whole) run(V(x, y0, Q.zRise), V(x, y1, Q.zTop), Math.round((Q.zTop - Q.zRise) / 3.6), { firstCol: false });
     else for (let i = 0; i < 9; i++) {                                    // 塌落的石級堆在廊腳
       const s = 0.5 + r() * 0.5, m = new THREE.Mesh(slabGeometry(s * 1.5, s * 0.5, s, 760 + i), rockMat);
-      m.position.set(x - side * (Q.half + 0.1 + r() * 0.7), s * 0.2, Q.zRise + 3 + r() * 14); m.rotation.set((r() - 0.5) * 0.5, r() * 6.28, (r() - 0.5) * 0.5); m.castShadow = m.receiveShadow = true; root.add(m);
+      m.position.set(x - side * (Q.half + 0.1 + r() * 0.7), s * 0.2, Q.zRise + 3 + r() * (Q.zTop - Q.zRise - 7.6)); m.rotation.set((r() - 0.5) * 0.5, r() * 6.28, (r() - 0.5) * 0.5); m.castShadow = m.receiveShadow = true; root.add(m);
     }
     // 廊盡頭與亭台之間的石板（無頂，不擋亭內俯瞰池面的視線）
     box(Math.min(x - side * Q.half, pav.x), Math.max(x - side * Q.half, pav.x), y1 - 0.3, y1 + 0.005, Q.zTop, pav.z - 2.4);

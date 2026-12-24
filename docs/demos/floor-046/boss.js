@@ -1,7 +1,7 @@
 // 第 46 層｜無字碑・贔屓：三階段狀態機（數字照 floors/floor-046/boss.md v0.4）
 // 用 generator 寫時間軸：每個 yield 等下一幀；b.dt 是這一幀的 dt（上限 0.05）。
 import * as THREE from 'three';
-import { POND, PLATFORM, HALL, GALLERY, MOVES, P2, MIN_TELEGRAPH, HP_P1_END, HP_P2_END, lanternDir, pondSdf } from './config.js';
+import { POND, HALL, GALLERY, COURT, PAV, MOVES, P2, MIN_TELEGRAPH, HP_P1_END, HP_P2_END, lanternDir, pondSdf } from './config.js';
 
 export const RAMP = { z0: -20, z1: -10, depth: 6.5, halfW: 7 };          // 殿前池北岸入水石坡（贔屓出入池的路）
 export function rampY(z) { return z <= RAMP.z0 ? 0 : z >= RAMP.z1 ? -RAMP.depth : -RAMP.depth * (z - RAMP.z0) / (RAMP.z1 - RAMP.z0); }
@@ -44,11 +44,28 @@ export function createBoss({ scene, world, rig, flags, player, say, startPhase =
   // 前方有爬山廊或殿階時自動縮頭：回傳至少要縮多少公尺（頭尖離身體中心約 10.2 m）
   const tuckRoom = () => {
     if (P().y < -1) return 0; const d = dir(), p = P(); let D = 99;
-    if (Math.abs(d.x) > 0.05) { const k = (Math.sign(d.x) * (GALLERY.x - GALLERY.half) - p.x) / d.x; if (k > 0 && p.z + d.z * k < GALLERY.zTop) D = Math.min(D, k); }
+    if (Math.abs(d.x) > 0.05) { const k = (Math.sign(d.x) * (GALLERY.x - GALLERY.half) - p.x) / d.x; if (k > 0 && p.z + d.z * k < GALLERY.zTop) D = Math.min(D, k);
+      const kw = (Math.sign(d.x) * COURT.x - p.x) / d.x, kp = (Math.sign(d.x) * 37 - p.x) / d.x; if (kw > 0) D = Math.min(D, kw); if (kp > 0 && Math.abs(p.z + d.z * kp - PAV.east.z) < 7) D = Math.min(D, kp); }   // 院牆、亭下疊石
+    if (d.z > 0.05) { const k = (COURT.zS - 0.9 - p.z) / d.z; if (k > 0) D = Math.min(D, k); }                       // 南牆與大門
     if (d.z < -0.05) { for (const [z, hall] of [[HALL.steps, true], [GALLERY.zLeg + GALLERY.half, false]]) { const k = (z - p.z) / d.z; if (k > 0 && (Math.abs(p.x + d.x * k) < HALL.halfW) === hall) D = Math.min(D, k); } }
     return clamp(10.6 - D, 0, TUCK.pull);
   };
-  const inBounds = (x, z) => Math.abs(x) <= 23 && z >= -30.5 && z <= 3.5 && pondSdf(x, z) >= 5;
+  const inBounds = (x, z) => Math.abs(x) <= 33 && z >= HALL.steps + 3.7 && z <= COURT.zS - 6.5 && pondSdf(x, z) >= 5;
+  // 環池走動：目標在池對岸時，先走向池角外側的轉角點，繞過去，不走水面
+  const CORNERS = [[31, -30], [31, 28.5], [-31, 28.5], [-31, -30]].map(([x, z]) => V(x, 0, z));
+  const lineClear = (a, b) => { const L = Math.hypot(b.x - a.x, b.z - a.z), n = Math.ceil(L); for (let i = 1; i < n; i++) if (pondSdf(a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n) < 0.8) return false; return true; };
+  const walkClear = (a, b) => { const L = Math.hypot(b.x - a.x, b.z - a.z), n = Math.ceil(L); for (let i = 3; i < n - 7; i++) if (pondSdf(a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n) < 5) return false; return lineClear(a, b); };
+  function nextStep(a, b) {                                               // 從 a 往 b 的下一個落點（b 直達就回傳 b）
+    if (walkClear(a, b)) return b; let best = null, bd = Infinity;
+    for (let i = 0; i < 4; i++) {
+      if (dist2(a, CORNERS[i]) < 1.5 || !walkClear(a, CORNERS[i])) continue;
+      for (const s of [1, -1]) {
+        let d = dist2(a, CORNERS[i]); for (let k = 0; k < 4; k++) { const c = CORNERS[(i + s * k + 8) % 4]; if (k) d += dist2(CORNERS[(i + s * (k - 1) + 8) % 4], c); if (walkClear(c, b)) { d += dist2(c, b); if (d < bd) { bd = d; best = CORNERS[i]; } break; } }
+      }
+    }
+    return best || b;
+  }
+  const inSight = () => lineClear(P(), B.tgt.pos);                        // 與目標之間沒有隔著池子
   const maxLen = (p, d, len) => { for (let s = 0; s <= len; s += 0.5) if (!inBounds(p.x + d.x * s, p.z + d.z * s)) return Math.max(s - 0.5, 4); return len; };
   const rel = (pl) => { const d = dir(), n = V(-d.z, 0, d.x), r = V(pl.x - P().x, 0, pl.z - P().z); return { al: r.dot(d), la: r.dot(n), d: r.length() }; };
   const poseReset = () => { Object.assign(T, { pitch: 0, neckPull: 0, neckYaw: 0, neckPitch: 0, foreL: 0, foreR: 0, hind: 0, steleX: 0, steleZ: 0, jaw: 0, shake: 0, lift: 0, roll: 0, tail: 0, twist: 0 }); };
@@ -86,8 +103,9 @@ export function createBoss({ scene, world, rig, flags, player, say, startPhase =
   function* walkTo(pred, maxT = 6, speed = 3.6) { // 邊轉邊走，直到 pred() 為真
     let t = 0;
     while (!pred() && t < maxT && !B.int) {
-      t += B.dt; turnTo(B.tgt.pos.x, B.tgt.pos.z, 0.85 * speedMul(), B.dt);
-      const d = dir(), s = speed * speedMul(), nx = P().x + d.x * s * B.dt, nz = P().z + d.z * s * B.dt;
+      const goal = nextStep(P(), B.tgt.pos), far = goal !== B.tgt.pos || dist2(P(), B.tgt.pos) > 20;                 // 繞池或離得遠：加快腳步追上
+      t += B.dt; turnTo(goal.x, goal.z, (far ? 1.3 : 0.85) * speedMul(), B.dt);
+      const d = dir(), s = (far ? Math.max(speed, 6.5) : speed) * speedMul(), nx = P().x + d.x * s * B.dt, nz = P().z + d.z * s * B.dt;
       if (inBounds(nx, nz) || !inBounds(P().x, P().z)) { P().x = nx; P().z = nz; }
       T.walk = 1; yield;
     }
@@ -273,7 +291,7 @@ export function createBoss({ scene, world, rig, flags, player, say, startPhase =
   }
 
   function splitStele() {
-    const slots = [[-14, -34], [14, -34], [-15, -24], [15, -24]];
+    const slots = [[-15, -44], [15, -44], [-21, -34.5], [21, -34.5]];
     scene.updateMatrixWorld(true);
     rig.frags.forEach((f, i) => {
       const s = slots[i % slots.length]; scene.attach(f);
@@ -367,13 +385,14 @@ export function createBoss({ scene, world, rig, flags, player, say, startPhase =
     yield* wait(1.6);
     yield* pathMove([{ x: 0, y: Y_LURK, z: -7.5, pitch: -0.05 }, { x: 0, z: -10.5, y: -6.5, pitch: -0.45 }], 6, splashCheck);
     yield* pathMove([{ x: 0, z: -20, y: 0, rampY: true, pitch: -0.5 }], 3.2, (k) => { splashCheck(); const s = steleTop(); if (Math.random() < 0.5) fxp.drip(s.x, s.y - 1, s.z); });
-    yield* pathMove([{ x: 0, z: -29, y: 0, pitch: 0 }], 3.2);
+    yield* pathMove([{ x: 0, z: -33, y: 0, pitch: 0 }], 3.8);
     B.yaw = Math.PI; for (let k = 0; k < 1; k += B.dt / 1.2) { turnTo(B.tgt.pos.x, B.tgt.pos.z, 1.0, B.dt); yield; }
   }
 
   function* dive(toPhase) { // 回池：走到坡頂 → 下坡 → 下潛
     B.colliderOn = false; closeWindow(); poseReset();
-    const here = P();
+    const here = P(), top = V(0, 0, -27), way = []; for (let c = here.clone(), n = 0; n < 4; n++) { const q = nextStep(c, top); if (q === top) break; way.push({ x: q.x, z: q.z, y: 0 }); c = q; }
+    if (way.length) yield* pathMove(way, 10);                             // 在池的另一側被打進下一階段：先繞池回到北岸石坡
     yield* pathMove([{ x: 0, z: -27, y: 0 }], 5);
     yield* pathMove([{ x: 0, z: -20, y: 0, pitch: 0.2 }], 4.5);
     yield* pathMove([{ x: 0, z: -10.5, y: -6.5, rampY: true, pitch: 0.5 }], 4, splashCheck);
@@ -387,7 +406,7 @@ export function createBoss({ scene, world, rig, flags, player, say, startPhase =
     yield* pathMove([{ x: 0, y: Y_LURK, z: -6.5, pitch: 0 }], 7);
     yield* pathMove([{ x: 0, z: -10.5, y: -6.5, pitch: -0.45 }], 5, splashCheck);
     yield* pathMove([{ x: 0, z: -20, y: 0, rampY: true, pitch: -0.5 }], 3.4, splashCheck);
-    yield* pathMove([{ x: 0, z: -28, y: 0, pitch: 0 }], 4);
+    yield* pathMove([{ x: 0, z: -33, y: 0, pitch: 0 }], 4.4);
     void cx; void cz; U.uRipple.value = 0;
   }
 
@@ -408,8 +427,8 @@ export function createBoss({ scene, world, rig, flags, player, say, startPhase =
   function* phase1() {
     B.phase = 1; B.colliderOn = true; B.int = false; say('Phase 1：負碑重壓——看地上條紋影被切斷的方向', 2.8);
     while (B.hp > HP_P1_END && !B.int) {
-      aim(); yield* walkTo(() => rel(B.tgt.pos).d < 11, 4);
-      if (B.int) break;
+      aim(); yield* walkTo(() => rel(B.tgt.pos).d < 11 && inSight(), 4);
+      if (B.int) break; if (!inSight()) continue;                          // 目標還在池對岸：繼續繞過去，不隔池出招
       const pick = pickMove1(); B.lastMove = pick; poseReset(); if (pick === 'rear') aim('rear');
       if (pick === 'charge') yield* chargeMove(MOVES.charge, false); else if (pick === 'stomp') yield* stomp(); else if (pick === 'rear') yield* rearUp(); else yield* sweepMove();
       poseReset(); setCur('', 'idle', 0); yield* wait(0.5);
@@ -420,8 +439,8 @@ export function createBoss({ scene, world, rig, flags, player, say, startPhase =
     B.phase = 3; B.colliderOn = true; B.int = false; B.pending = 0;
     yield* crack(); B.lastMove = 'crack';
     while (!B.killed) {
-      aim(); yield* walkTo(() => rel(B.tgt.pos).d < 12, 3, 5);
-      if (B.killed) break;
+      aim(); yield* walkTo(() => rel(B.tgt.pos).d < 12 && inSight(), 3, 5);
+      if (B.killed) break; if (!inSight()) continue;
       const opts = ['triple', 'spin', 'rubble'].filter((n) => n !== B.lastMove); const pick = B.force && opts.concat(B.lastMove).includes(B.force) ? B.force : opts[Math.floor(Math.random() * opts.length)]; B.force = null; B.lastMove = pick; poseReset();
       if (pick === 'triple') yield* tripleLunge(); else if (pick === 'spin') yield* spinMove(); else yield* chargeMove(MOVES.rubble, true);
       poseReset(); setCur('', 'idle', 0); yield* wait(0.35);
@@ -511,7 +530,7 @@ export function createBoss({ scene, world, rig, flags, player, say, startPhase =
       if (res === 'blocked') { if (f === player) say('橫劍卸掉了力道，但拖不動牠——要靠盾衛的盾', 2.6); }
       else if (res === 'hit') {
         say(f === player ? '被咬住拖進水裡——推回平台中央，爬回需 4 秒' : '盾衛來不及舉盾，被拖進水裡——4 秒後爬回', 2.6);
-        f.pos.set(f === player ? 0 : 2, 0, -27); f.stun = 4; f.knock.set(0, 0, 0);
+        f.pos.set(f === player ? 0 : 2, 0, -31); f.stun = 4; f.knock.set(0, 0, 0);
       }
     }
     p2.last = { lantern: idx + 1, dragged: blocked, near }; note(`bite:${idx + 1}:${blocked ? 'dragged' : 'not-dragged'}`);
@@ -555,7 +574,7 @@ export function createBoss({ scene, world, rig, flags, player, say, startPhase =
 
   // 偵錯：直接從 Phase 2 / 3 開始
   if (startPhase === 2) { B.hp = HP_P1_END; B.phase = 2; P().set(0, Y_LURK, -3); }
-  if (startPhase === 3) { B.hp = HP_P2_END; B.phase = 3; P().set(0, 0, -29); B.yaw = Math.PI; }
+  if (startPhase === 3) { B.hp = HP_P2_END; B.phase = 3; P().set(0, 0, -33); B.yaw = Math.PI; }
 
   const tmpE = new THREE.Euler();
   B.update = function (dt, extra) {

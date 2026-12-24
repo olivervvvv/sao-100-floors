@@ -252,10 +252,11 @@ export async function buildWorld({ scene, renderer, camera, flags }) {
   scene.fog = new THREE.Fog(FOG_COLOR, 70, 520);
 
   const hemi = new THREE.HemisphereLight(0xdfe5e2, 0x7a7766, 0.6); root.add(hemi);
+  const SUN_Z = (COURT.zN + COURT.zS) / 2;                              // 陰影範圍以院子中心為準
   const sun = new THREE.DirectionalLight(0xfff1de, 3.0);
-  sun.position.copy(SUN_DIR).multiplyScalar(110).add(new THREE.Vector3(0, 0, -14)); sun.target.position.set(0, 0, -14);
+  sun.position.copy(SUN_DIR).multiplyScalar(110).add(new THREE.Vector3(0, 0, SUN_Z)); sun.target.position.set(0, 0, SUN_Z);
   sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096);
-  Object.assign(sun.shadow.camera, { left: -64, right: 64, top: 64, bottom: -64, near: 5, far: 260 });
+  Object.assign(sun.shadow.camera, { left: -76, right: 76, top: 76, bottom: -76, near: 5, far: 280 });
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.06;
   root.add(sun, sun.target);
 
@@ -375,17 +376,17 @@ export async function buildWorld({ scene, renderer, camera, flags }) {
     const pick = () => { const v = r(); return v < 0.4 ? 'K24' : v < 0.72 ? 'K24_b' : 'K24_c'; };
     const plant = (x, z) => { lists[pick()].push(TRS(x, -0.3, z, r() * 6.28, 0.85 + r() * 0.35, 0.85 + r() * 0.45)); };
     for (let x = -COURT.x - 14; x <= COURT.x + 14; x += 5.2) for (let row = 0; row < 2; row++) plant(x + (row ? 2.6 : 0) + (r() - 0.5) * 3, COURT.zN - 4.5 - row * 6.5 - r() * 3);
-    for (const sx of [-1, 1]) for (let z = COURT.zN; z <= -24; z += 7) plant(sx * (COURT.x + 4.5 + r() * 4), z + (r() - 0.5) * 3);
+    for (const sx of [-1, 1]) for (let z = COURT.zN; z <= -24; z += 7) plant(sx * (COURT.x + 7.5 + r() * 3), z + (r() - 0.5) * 3);
     // 牆外第二圈（俯瞰看得到的範圍）：碎石小徑外側的竹林塊與柳；離路面中線至少 4 m，不進院內
     const ok = (x, z, m = 4) => distToGravel(x, z) > m && !(Math.abs(x) < COURT.x + 3 && z > COURT.zN - 3 && z < COURT.zS + 3) && z < WATERGATE.outerZ - 3;
     const grove = (cx, cz, n, rad) => { for (let i = 0; i < n; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * rad, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (ok(x, z)) plant(x, z); } };
-    for (const [cx, cz, n, rad] of [[-62, -70, 9, 11], [-58, -30, 7, 9], [-66, 2, 6, 9], [60, -78, 8, 10], [66, -40, 7, 10], [-20, -92, 8, 12], [24, -90, 7, 11], [-92, -48, 6, 10], [94, -20, 5, 9]]) grove(cx, cz, n, rad);
-    for (const sx of [-1, 1]) for (let z = -20; z <= 20; z += 8) { const x = sx * (COURT.x + 5.5 + r() * 2.5); if (ok(x, z, 3) && Math.abs(z + 8) > 9) plant(x, z + (r() - 0.5) * 3); }   // 東西牆外第一排往南補齊（避開觀測亭）
+    for (const [cx, cz, n, rad] of [[-72, -86, 9, 11], [-68, -30, 7, 9], [-76, 2, 6, 9], [70, -94, 8, 10], [76, -40, 7, 10], [-20, -108, 8, 12], [24, -106, 7, 11], [-102, -48, 6, 10], [104, -20, 5, 9]]) grove(cx, cz, n, rad);
+    for (const sx of [-1, 1]) for (let z = -20; z <= 28; z += 8) { const x = sx * (COURT.x + 8 + r() * 1.5); if (ok(x, z, 3) && Math.abs(z + 8) > 9) plant(x, z + (r() - 0.5) * 3); }   // 東西牆外第一排往南補齊（避開觀測亭）
     // 牆外植物不投影（陽光在東南，影子落向園外；省下一整趟陰影繪製）
     for (const k of Object.keys(lists)) { const g = instanced(G[k].scene, lists[k], { cast: false }); g.name = `bamboo-${k}`; root.add(g); }
     const willows = [...court.willows];                                     // 柳岸：牆外大池北岸（court.js）＋東西牆外南段＋小徑旁
-    for (const sx of [-1, 1]) for (let z = 8; z <= 24; z += 14) willows.push(TRS(sx * (COURT.x + 6 + r() * 3), -0.3, z + (r() - 0.5) * 4, r() * 6.28, 0.95 + r() * 0.3));
-    for (const [x, z] of [[-52, 30], [-70, 36], [-88, 30], [54, 28], [72, 36], [90, 26], [-106, 38], [108, 34], [-60, 14], [62, 0]]) { const jx = x + (r() - 0.5) * 4, jz = z + (r() - 0.5) * 3; if (ok(jx, jz)) willows.push(TRS(jx, -0.3, jz, r() * 6.28, 0.95 + r() * 0.3)); }
+    for (const sx of [-1, 1]) for (let z = 8; z <= 36; z += 14) willows.push(TRS(sx * (COURT.x + 8.5 + r() * 2), -0.3, z + (r() - 0.5) * 4, r() * 6.28, 0.95 + r() * 0.3));
+    for (const [x, z] of [[-62, 40], [-80, 46], [-98, 40], [64, 38], [82, 46], [100, 36], [-116, 48], [118, 44], [-70, 14], [72, 0]]) { const jx = x + (r() - 0.5) * 4, jz = z + (r() - 0.5) * 3; if (ok(jx, jz)) willows.push(TRS(jx, -0.3, jz, r() * 6.28, 0.95 + r() * 0.3)); }
     const wg = instanced(G.K25.scene, willows, { cast: false }); wg.name = 'willows'; root.add(wg);
   }
 
@@ -411,7 +412,7 @@ export async function buildWorld({ scene, renderer, camera, flags }) {
   const postMat = new THREE.MeshStandardMaterial({ map: postMap('diff', true), normalMap: postMap('nor', false), roughnessMap: postMap('rough', false), roughness: 1, metalness: 0, color: 0xf2e6d2 });   // 素木：比門板淺一階（風化灰白木）
   const POST = { w: 0.16, h: 1.25, carveY: 0.98 };
   const postGeo = new THREE.BoxGeometry(POST.w, POST.h, POST.w), capGeo = new THREE.BoxGeometry(POST.w + 0.05, 0.05, POST.w + 0.05), carveGeo = new THREE.PlaneGeometry(TALLY_M, TALLY_M);
-  const PLATFORM_EYE = new THREE.Vector3(0, 0, -32);                    // 平台內側（玩家在殿前平台活動的中心）
+  const PLATFORM_EYE = new THREE.Vector3(0, 0, -35);                    // 平台內側（玩家在殿前平台活動的中心）
   for (let i = 0; i < 6; i++) {
     const p = lanternPos(i), d = lanternDir(i), [ex, ez, nx, nz] = LANTERN_EDGE[i], n = new THREE.Vector3(nx, 0, nz);
     const g = new THREE.Group(); g.position.copy(p); g.rotation.y = Math.atan2(-nx, -nz); // 燈籠正面朝池
@@ -456,14 +457,14 @@ export async function buildWorld({ scene, renderer, camera, flags }) {
     root.add(instanced(G.K12.scene, mats));
   }
 
-  // ---------- 臨池雙亭（倚院牆）：照影亭（東院牆，6 m 疊石孤峰 + 牆外黑松）、待晴亭（西院牆，4 m 土丘 + 牆外芭蕉） ----------
+  // ---------- 臨池雙亭（倚院牆）：照影亭（東院牆，9 m 疊石孤峰 + 牆外黑松）、待晴亭（西院牆，6 m 土丘 + 牆外芭蕉） ----------
   // 孤峰與土丘跨在牆線上、由它們接續院牆；上亭走爬山廊（gallery.js）。院內不植，松與芭蕉只種在牆外半邊。
   const pavilions = {};
   // 疊石：逐層收分的層石圍著石心
   const stackedRock = (c, layers, R0, rs, seed) => {
     const r = rng(rs), peak = new THREE.Group(), lh = c.h / layers;
     for (let L = 0; L < layers; L++) {
-      const R = R0 - L * 0.32, n = 7 + (L % 2);
+      const R = R0 - L * 1.9 / layers, n = 7 + (L % 2);
       for (let i = 0; i < n; i++) {
         const a = (i + (L % 2) * 0.5) / n * Math.PI * 2 + (r() - 0.5) * 0.3;
         const w = 2.4 + r() * 1.6, d = 2.2 + r() * 1.2, hh = lh * (1.05 + r() * 0.35);
@@ -477,8 +478,8 @@ export async function buildWorld({ scene, renderer, camera, flags }) {
   };
   for (const id of ['east', 'west']) {
     const c = PAV[id]; const active = flags.pavilions.includes(id);
-    if (id === 'east') {   // 疊石孤峰：六層層石逐層收分疊起，頂面一塊整石平台承亭
-      const peak = stackedRock(c, 6, 5.6, 61, 610); peak.name = 'east-rock';
+    if (id === 'east') {   // 疊石孤峰：八層層石逐層收分疊起，頂面一塊整石平台承亭
+      const peak = stackedRock(c, 8, 5.6, 61, 610); peak.name = 'east-rock';
       const top = new THREE.Mesh(slabGeometry(7.0, 0.5, 6.8, 699), rockMat); top.position.set(c.x, c.h - 0.25, c.z); peak.add(top);
       root.add(shadowed(peak));
       // 黑松 K30：孤峰北側兩株、南側一株小的
@@ -491,7 +492,7 @@ export async function buildWorld({ scene, renderer, camera, flags }) {
       prof.unshift(new THREE.Vector2(0, c.h)); prof.reverse();   // 由下往上，法線才朝外
       const mound = new THREE.Mesh(new THREE.LatheGeometry(prof, 48), grassMat); mound.position.set(c.x, -0.05, c.z); mound.castShadow = mound.receiveShadow = true; root.add(mound);
       mound.geometry.attributes.uv.array.forEach((v, i, a) => { a[i] = i % 2 ? v * 10 : v * 30; });
-      const guard = shadowed(stackedRock(c, 4, 6.2, 62, 910)); guard.name = 'west-rock'; root.add(guard);   // 護坡疊石，與東側孤峰同一種做法
+      const guard = shadowed(stackedRock(c, 5, 6.2, 62, 910)); guard.name = 'west-rock'; root.add(guard);   // 護坡疊石，與東側孤峰同一種做法
       const top = new THREE.Mesh(new THREE.CylinderGeometry(3.7, 3.8, 0.3, 32), stoneMat(0xa29e94)); top.position.set(c.x, c.h - 0.1, c.z); top.castShadow = top.receiveShadow = true; root.add(top);
       // 芭蕉 K31：亭南、亭西各一叢
       const bananas = [TRS(c.x - 3.0, c.h - 0.6, c.z + 2.6, 0.4, 1.05), TRS(c.x - 4.6, c.h * 0.55, c.z - 3.2, 2.1, 1.2), TRS(c.x - 6.8, 0.6, c.z + 4.2, 4.3, 1.0), TRS(c.x - 3.6, 0, c.z + 9.0, 1.3, 0.9)];   // 全在西牆外

@@ -62,7 +62,7 @@ export async function createPlayer({ scene }) {
       void dist; if (this.hp <= 0) { this.hp = 0; this.dead = true; this.respawn = 3.2; }
       return this.lastResult;
     },
-    reset(x = 0, z = -26) { this.pos.set(x, 0, z); this.up = false; this.hp = this.maxHp; this.dead = false; this.down = 0; this.stun = 0; this.respawn = 0; this.knock.set(0, 0, 0); this.attackT = 0; this.dodgeT = 0; },
+    reset(x = 0, z = -44) { this.pos.set(x, 0, z); this.up = false; this.hp = this.maxHp; this.dead = false; this.down = 0; this.stun = 0; this.respawn = 0; this.knock.set(0, 0, 0); this.attackT = 0; this.dodgeT = 0; },
   };
 
   // 碰撞：池、平台邊界、燈籠、殿、贔屓（由呼叫端提供）

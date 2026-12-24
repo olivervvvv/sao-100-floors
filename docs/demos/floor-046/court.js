@@ -133,8 +133,9 @@ export function buildCourt({ root, G, instanced, TRS, stoneMat, rockMat, grassMa
     for (const x of [W0, W1]) {
       const wall = new THREE.Mesh(boxGeo(0.5, 0.15 - bedY, L, 1.4), stone); wall.position.set(x + (x === W0 ? -0.25 : 0.25), (0.15 + bedY) / 2, zc); root.add(shadowed(wall));
     }
-    // 石板平橋（院內渠段中央）：三塊條石並排，兩側低石欄
-    const slab = new THREE.Mesh(boxGeo(WW + 1.6, 0.3, WATERGATE.bridgeZ1 - WATERGATE.bridgeZ0, 1.4), stone); slab.position.set(WC, 0.0, (WATERGATE.bridgeZ0 + WATERGATE.bridgeZ1) / 2); root.add(shadowed(slab)); slab.name = 'channel-bridge';
+    // 院內渠段的條石蓋板：一塊塊橫鋪、留細縫，頂面只高出地坪約 2 cm，人與贔屓都能走過去
+    const nS = Math.round((WATERGATE.bridgeZ1 - WATERGATE.bridgeZ0) / 1.4), dS = (WATERGATE.bridgeZ1 - WATERGATE.bridgeZ0) / nS;
+    for (let i = 0; i < nS; i++) { const slab = new THREE.Mesh(boxGeo(WW + 1.0, 0.34, dS - 0.03, 1.4), stone); slab.position.set(WC, -0.15, WATERGATE.bridgeZ0 + (i + 0.5) * dS); root.add(shadowed(slab)); slab.name = 'channel-cover'; }
     // 牆外大池（水園）：池面、北岸駁石
     const outer = new THREE.Mesh(new THREE.PlaneGeometry(260, 120).rotateX(-Math.PI / 2), waterMat); outer.position.set(0, wy, WATERGATE.outerZ + 60); outer.name = 'outer-pool'; root.add(outer);
     const obed = new THREE.Mesh(new THREE.PlaneGeometry(260, 120).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2b3934, roughness: 1 })); obed.position.set(0, -2.6, WATERGATE.outerZ + 60); root.add(obed);
@@ -175,7 +176,7 @@ export function buildCourt({ root, G, instanced, TRS, stoneMat, rockMat, grassMa
   // 牆外水園植栽：柳岸（大池北岸）、門前兩側竹叢
   const willows = [];
   { const r = rng(5151); for (const x of [-34, -23, -13, 21, 30, 42]) willows.push(TRS(x + (r() - 0.5) * 2, -0.3, WATERGATE.outerZ - 1.2 + r() * 1.2, r() * 6.28, 0.95 + r() * 0.25));
-    for (const [x, z] of [[-15, 33.5], [-27, 31], [20.5, 32.5], [29, 36]]) willows.push(TRS(x, -0.3, z, r() * 6.28, 1.0 + r() * 0.2)); }   // 門前兩側柳樹（樹梢高過牆頭）
+    for (const [x, z] of [[-15, 45], [-27, 45], [20.5, 45], [29, 47]]) willows.push(TRS(x, -0.3, z, r() * 6.28, 1.0 + r() * 0.2)); }   // 門前兩側柳樹（樹梢高過牆頭）
 
   const t0 = { v: 0 };
   function update(dt) { door.update(dt); t0.v += dt; waterNormals.offset.set(t0.v * 0.004, t0.v * 0.006); }
