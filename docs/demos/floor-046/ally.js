@@ -79,8 +79,8 @@ export async function createAlly({ scene, world, player, boss }) {
     for (let i = 0; i <= n; i++) { const s = (i / Math.max(n, 1)) * L; if (s < 0.5 || L - s < 0.5) continue; const k = i / n; if (!open(a.x + (b.x - a.x) * k, a.z + (b.z - a.z) * k, R + 0.02)) return false; }
     return true;
   }
-  const nodes = [[0, COURT.zS + 3], [0, COURT.zS - 2.3], [0, 28], [0, 23.5], [0, -24.2], [0, -29], [0, -38], [0, -46]];
-  for (const s of [-1, 1]) nodes.push([s * 9.5, 28], [s * 19, 28], [s * 9.5, 23.5], [s * 19, 23.5], [s * 24.4, 22.5], [s * 31, 29], [s * 31, 14], [s * 24.4, 5], [s * 31, 0], [s * 22.95, -4], [s * 22.95, -20.7], [s * 31, -16], [s * 18, -24.2], [s * 27, -24], [s * 31, -30], [s * 21, -30], [s * 10, -29], [s * 17, -38], [s * 31, -42], [s * 10, -46], [s * 24, -47]);
+  const nodes = [[0, COURT.zS + 3], [0, COURT.zS - 2.3], [0, 36], [0, 28], [0, 23.5], [0, -24.2], [0, -29], [0, -38], [0, -48], [0, -59]];
+  for (const s of [-1, 1]) nodes.push([s * 9.5, 28], [s * 19, 28], [s * 9.5, 23.5], [s * 19, 23.5], [s * 24.4, 22.5], [s * 31, 29], [s * 31, 14], [s * 24.4, 5], [s * 31, 0], [s * 22.95, -4], [s * 22.95, -20.7], [s * 31, -16], [s * 18, -24.2], [s * 27, -24], [s * 31, -30], [s * 21, -30], [s * 10, -29], [s * 17, -38], [s * 31, -42], [s * 10, -46], [s * 26, -56], [s * 43, 41], [s * 20, 41], [s * 43, 18], [s * 44, 2], [s * 43, -20], [s * 43, -38], [s * 43, -56]);
   for (let i = 1; i < 5; i++) { const x = world.lanterns[i].pos.x; for (const s of [-1, 1]) nodes.push([x + s * 2.2, -24.2], [x + s * 2.0, -20.95]); }
   const N = nodes.map(([x, z]) => V(x, 0, z)); let links = null, linkKey = -1;
   function buildLinks() { linkKey = world.extraColliders.length; links = N.map((a, i) => N.map((b, j) => (i !== j && clear(a, b) ? flat(a, b) : 0))); }
@@ -123,7 +123,7 @@ export async function createAlly({ scene, world, player, boss }) {
   }
 
   // ---------- 判斷該站哪裡 ----------
-  const okSpot = (q) => Math.abs(q.x) < 38 && q.z > PLATFORM.zNorth + 1 && q.z < PLATFORM.zSouth - 1.5 && pondSdf(q.x, q.z) > 2.8 && open(q.x, q.z, R + 0.1);
+  const okSpot = (q) => Math.abs(q.x) < COURT.x - 4 && q.z > PLATFORM.zNorth + 1 && q.z < PLATFORM.zSouth - 1.5 && pondSdf(q.x, q.z) > 2.8 && open(q.x, q.z, R + 0.1);
   function escape(c, r) { // 離開以 c 為中心、半徑 r 的危險圈：挑最近的安全點
     let best = null, bd = Infinity; for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2, q = V(c.x + Math.sin(a) * r, 0, c.z + Math.cos(a) * r); const d = flat(q, A.pos); if (d < bd && okSpot(q)) { bd = d; best = q; } } return best;
   }

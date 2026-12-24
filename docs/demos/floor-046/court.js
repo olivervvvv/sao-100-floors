@@ -176,7 +176,7 @@ export function buildCourt({ root, G, instanced, TRS, stoneMat, rockMat, grassMa
   // 牆外水園植栽：柳岸（大池北岸）、門前兩側竹叢
   const willows = [];
   { const r = rng(5151); for (const x of [-34, -23, -13, 21, 30, 42]) willows.push(TRS(x + (r() - 0.5) * 2, -0.3, WATERGATE.outerZ - 1.2 + r() * 1.2, r() * 6.28, 0.95 + r() * 0.25));
-    for (const [x, z] of [[-15, 45], [-27, 45], [20.5, 45], [29, 47]]) willows.push(TRS(x, -0.3, z, r() * 6.28, 1.0 + r() * 0.2)); }   // 門前兩側柳樹（樹梢高過牆頭）
+    for (const [x, z] of [[-15, ZS + 9], [-27, ZS + 9], [20.5, ZS + 9], [29, ZS + 11]]) willows.push(TRS(x, -0.3, z, r() * 6.28, 1.0 + r() * 0.2)); }   // 門前兩側柳樹（樹梢高過牆頭）
 
   const t0 = { v: 0 };
   function update(dt) { door.update(dt); t0.v += dt; waterNormals.offset.set(t0.v * 0.004, t0.v * 0.006); }

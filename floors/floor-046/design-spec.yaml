@@ -49,7 +49,7 @@ floor_layout:
     id: "wordless_hall_court"
     name_zh: "無字殿院"
     location: "天青水園最北端"
-    size_m: [84, 109]
+    size_m: [108, 135]
     open_sky: true                  # 露天天井，淨高滿足 ART_DIRECTION_BIBLE 挑高 ≥ 18 m
     door: { name_zh: "Boss 大門", wall: "南", height_m: 9, material: "素木雙扇，銅門釘，無匾無字" }
     pond_diameter_m: 40             # 與 boss.md phase2_reflection.pond_diameter_m 一致
@@ -85,14 +85,14 @@ map:
     - {id: "bai_ancestral_house", name_zh: "白家祖宅", pos: [0, 18, -1668], zone_tag: field, radius_m: 32}
     - {id: "sluice_house", name_zh: "閘房（三閘）", pos: [330, 18, -1690], zone_tag: field, radius_m: 15}
     - {id: "steel_pillar_rock", name_zh: "孤石鋼柱", pos: [190, 18, -2045], zone_tag: labyrinth, radius_m: 12}
-    - {id: "court_east_pavilion", name_zh: "照影亭（院內東牆，9 m 孤石頂）", pos: [103, 27, -2164], zone_tag: labyrinth, radius_m: 3}
-    - {id: "court_west_pavilion", name_zh: "待晴亭（院內西牆，6 m 土丘頂）", pos: [16, 24, -2164], zone_tag: labyrinth, radius_m: 3}
+    - {id: "court_east_pavilion", name_zh: "照影亭（院內東牆，12 m 孤石頂）", pos: [115, 30, -2176], zone_tag: labyrinth, radius_m: 3}
+    - {id: "court_west_pavilion", name_zh: "待晴亭（院內西牆，8 m 土丘頂）", pos: [4, 26, -2176], zone_tag: labyrinth, radius_m: 3}
     - {id: "boss_gate", name_zh: "Boss 大門", pos: [60, 18, -2120], zone_tag: labyrinth, radius_m: 4}
-    - {id: "stairs_to_f047", name_zh: "殿後樓梯（第 47 層）", pos: [60, 18, -2229], zone_tag: labyrinth, radius_m: 5}
+    - {id: "stairs_to_f047", name_zh: "殿後樓梯（第 47 層）", pos: [60, 18, -2255], zone_tag: labyrinth, radius_m: 5}
   areas:                            # 軸對齊矩形，x / z = [最小, 最大]
     - {id: "hidden_spring_city", x: [-600, 600], z: [-500, 500]}          # floor_layout.central_city.size_m
-    - {id: "celadon_water_garden", x: [-270, 520], z: [-2229, -1700]}
-    - {id: "wordless_hall_court", x: [18, 102], z: [-2229, -2120]}         # floor_layout.boss_room.size_m
+    - {id: "celadon_water_garden", x: [-270, 520], z: [-2255, -1700]}
+    - {id: "wordless_hall_court", x: [6, 114], z: [-2255, -2120]}         # floor_layout.boss_room.size_m
   viewpoints:                       # 對應 #labyrinth_solution.viewpoints
     vp1_north_gate: [0, 18, -1700]
     vp2_willow_window: [40, 18, -1725]

@@ -19,11 +19,11 @@ export function pushOutOfPond(p, m) {
   if (qx > qz) p.x = POND.x + Math.sign(p.x - POND.x || 1) * (POND.hx + m); else p.z = cz + Math.sign(p.z - cz || 1) * (hz + m);
   return true;
 }
-// 可戰鬥的石坪（頂面 y = 0）：環池一整圈，到院牆為止。池岸到牆：東西各 20 m、南 16 m；北面到殿階 30 m。
-export const PLATFORM = { halfW: 41, zNorth: -68, zSouth: 35.1 };
+// 可戰鬥的石坪（頂面 y = 0）：環池一整圈，到院牆為止。池岸到牆：東西各 32 m、南 28 m；北面到殿階 44 m。
+export const PLATFORM = { halfW: 53, zNorth: -82, zSouth: 47.1 };
 // 無字殿：hall_wuzi.glb 放大 1.55 倍、坐在 1.2 m 高石台基上（殿後緊貼北牆內側）。
 // 模型原尺寸 15.3 × 13.05 × 9.6 m（模型原點前 7.4 m、後 5.65 m）。back = 台基後緣，steps = 台基前三級踏步的前緣。
-export const HALL = { x: 0, z: -63.6, scale: 1.55, podiumH: 1.2, back: -72.6, front: -51.8, steps: -50.2, halfW: 12.6 };
+export const HALL = { x: 0, z: -77.6, scale: 1.55, podiumH: 1.2, back: -86.6, front: -65.8, steps: -64.2, halfW: 12.6 };
 export const MIN_TELEGRAPH = 0.8;                                         // boss.md min_telegraph_sec
 
 // boss.md frontmatter phase2_reflection（原值）
@@ -49,25 +49,25 @@ export function lanternReach(i) { // 池心沿 lanternDir 到池岸的距離（�
   const [x, z] = LANTERN_EDGE[i]; return Math.hypot(x - POND.x, z - POND.z);
 }
 
-// 無字殿院（design-spec.yaml floor_layout.boss_room）：四面白牆圍合、上方露天。東西牆 x = ±42（東西 84 m）。
-// 南北向由殿後北牆 z = -73 到南牆 z = 36（109 m）。方池與燈籠不動，院子往四面放大，池子四周都留得出衝撞與閃避的空間。
-export const COURT = { x: 42, zN: -73, zS: 36, wallH: 7.8 };
+// 無字殿院（design-spec.yaml floor_layout.boss_room）：四面白牆圍合、上方露天。東西牆 x = ±54（東西 108 m）。
+// 南北向由殿後北牆 z = -87 到南牆 z = 48（135 m）。方池與燈籠不動，院子往四面放大，池子四周都留得出衝撞與閃避的空間。
+export const COURT = { x: 54, zN: -87, zS: 48, wallH: 7.8 };
 // Boss 大門：南牆正中，高 9 m 素木雙扇門（每扇寬 2.6 m），向院內開；openSec = 推開所需秒數
 export const GATE = { x: 0, z: COURT.zS, halfW: 2.6, h: 9, openSec: 2.6, closeSec: 3.2, reach: 4.2 };
 // 南牆下鐵柵水門：明渠 x 12–16，池南岸接到牆外水園大池；院內渠段全鋪條石蓋板（暗渠），人與贔屓都能走過去
-export const WATERGATE = { x0: 12, x1: 16, bridgeZ0: 21, bridgeZ1: 35.1, outerZ: 56 };
+export const WATERGATE = { x0: 12, x1: 16, bridgeZ0: 21, bridgeZ1: 47.1, outerZ: 68 };
 // 玩家開場位置：院門外南側的石板路上
-export const START = { x: 0, z: 48 };
+export const START = { x: 0, z: 60 };
 
-// 臨池雙亭：倚院牆而建，由爬山廊與無字殿相連。照影亭（東院牆，孤石 9 m）、待晴亭（西院牆邊，土丘 6 m）。院子放寬後亭子離池更遠，抬高才看得進水裡。
+// 臨池雙亭：倚院牆而建，由爬山廊與無字殿相連。照影亭（東院牆，孤石 12 m）、待晴亭（西院牆邊，土丘 8 m）。院子放寬後亭子離池更遠，抬高才看得進水裡。
 export const PAV = {
-  east: { id: 'east', name: '照影亭', x: 43, z: -8, h: 9, yaw: -Math.PI / 2 },
-  west: { id: 'west', name: '待晴亭', x: -44, z: -8, h: 6, yaw: Math.PI / 2 },
+  east: { id: 'east', name: '照影亭', x: 55, z: -8, h: 12, yaw: -Math.PI / 2 },
+  west: { id: 'west', name: '待晴亭', x: -56, z: -8, h: 8, yaw: Math.PI / 2 },
 };
 
 // 爬山廊（gallery.js）：廊心離院牆 1.6 m；zLeg = 殿側平廊的中線，zRise 起爬、zTop 到亭台高度
-export const GALLERY = { x: 40.4, half: 1.3, colHalf: 1.05, colH: 2.55, zLeg: -55, zRise: -49, zTop: -11.4,
-  stairZ: -50.8, stairHalf: 1.4, stairRun: 2.2 };                         // 平台上廊的石階：中線 z、半寬、水平長
+export const GALLERY = { x: 52.4, half: 1.3, colHalf: 1.05, colH: 2.55, zLeg: -69, zRise: -63, zTop: -11.4,
+  stairZ: -64.8, stairHalf: 1.4, stairRun: 2.2 };                         // 平台上廊的石階：中線 z、半寬、水平長
 // 把點推出一組矩形（留 R 公尺）
 export function pushOutOfRects(p, rects, R) {
   for (const r of rects) {
