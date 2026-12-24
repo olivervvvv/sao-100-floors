@@ -1,7 +1,7 @@
 // 第 46 層｜無字碑・贔屓：三階段狀態機（數字照 floors/floor-046/boss.md v0.4）
 // 用 generator 寫時間軸：每個 yield 等下一幀；b.dt 是這一幀的 dt（上限 0.05）。
 import * as THREE from 'three';
-import { POND, HALL, GALLERY, COURT, PAV, MOVES, P2, MIN_TELEGRAPH, HP_P1_END, HP_P2_END, lanternDir, pondSdf } from './config.js';
+import { POND, HALL, GALLERY, COURT, PAV, MOVES, P2, MIN_TELEGRAPH, HP_P1_END, HP_P2_END, lanternDir, pondSdf, pushOutOfPond } from './config.js';
 
 export const RAMP = { z0: -20, z1: -10, depth: 6.5, halfW: 7 };          // 殿前池北岸入水石坡（贔屓出入池的路）
 export function rampY(z) { return z <= RAMP.z0 ? 0 : z >= RAMP.z1 ? -RAMP.depth : -RAMP.depth * (z - RAMP.z0) / (RAMP.z1 - RAMP.z0); }
@@ -55,8 +55,9 @@ export function createBoss({ scene, world, rig, flags, player, say, startPhase =
   const CORNERS = [[33, -31], [33, 31], [-33, 31], [-33, -31]].map(([x, z]) => V(x, 0, z));
   const lineClear = (a, b) => { const L = Math.hypot(b.x - a.x, b.z - a.z), n = Math.ceil(L); for (let i = 1; i < n; i++) if (pondSdf(a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n) < 0.8) return false; return true; };
   const walkClear = (a, b) => { const L = Math.hypot(b.x - a.x, b.z - a.z), n = Math.ceil(L); for (let i = 3; i < n - 7; i++) if (pondSdf(a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n) < 5) return false; return lineClear(a, b); };
-  function nextStep(a, b) {                                               // 從 a 往 b 的下一個落點（b 直達就回傳 b）
-    if (walkClear(a, b)) return b; let best = null, bd = Infinity;
+  const offShore = (b) => { const g = V(b.x, 0, b.z); pushOutOfPond(g, 5.5); return g; };   // 目標貼著池邊：沿岸外推到贔屓站得下的地方再尋路
+  function nextStep(a, t) {                                               // 從 a 往 t 的下一個落點（t 直達就回傳 t）
+    if (walkClear(a, t)) return t; const b = offShore(t); if (walkClear(a, b)) return dist2(a, b) < 1 ? t : b; let best = null, bd = Infinity;
     for (let i = 0; i < 4; i++) {
       if (dist2(a, CORNERS[i]) < 1.5 || !walkClear(a, CORNERS[i])) continue;
       for (const s of [1, -1]) {
@@ -66,7 +67,8 @@ export function createBoss({ scene, world, rig, flags, player, say, startPhase =
     return best || b;
   }
   const inSight = () => lineClear(P(), B.tgt.pos);                        // 與目標之間沒有隔著池子
-  const maxLen = (p, d, len) => { for (let s = 0; s <= len; s += 0.5) if (!inBounds(p.x + d.x * s, p.z + d.z * s)) return Math.max(s - 0.5, 4); return len; };
+  const maxLen = (p, d, len) => { for (let s = 0; s <= len; s += 0.5) if (!inBounds(p.x + d.x * s, p.z + d.z * s)) return Math.max(s - 0.5, 0); return len; };   // 貼牆時可為 0：原地撲咬，不越過院牆
+  const REACH = 8, laneShow = (len) => Math.max(len, REACH);                 // 預警至少畫到頭前 8 m（原地撲也打得到那裡）
   const rel = (pl) => { const d = dir(), n = V(-d.z, 0, d.x), r = V(pl.x - P().x, 0, pl.z - P().z); return { al: r.dot(d), la: r.dot(n), d: r.length() }; };
   const poseReset = () => { Object.assign(T, { pitch: 0, neckPull: 0, neckYaw: 0, neckPitch: 0, foreL: 0, foreR: 0, hind: 0, steleX: 0, steleZ: 0, jaw: 0, shake: 0, lift: 0, roll: 0, tail: 0, twist: 0 }); };
   // ---------------- 目標與命中（玩家＋盾衛） ----------------
@@ -103,7 +105,7 @@ export function createBoss({ scene, world, rig, flags, player, say, startPhase =
   function* walkTo(pred, maxT = 6, speed = 3.6) { // 邊轉邊走，直到 pred() 為真
     let t = 0;
     while (!pred() && t < maxT && !B.int) {
-      const goal = nextStep(P(), B.tgt.pos), far = goal !== B.tgt.pos || dist2(P(), B.tgt.pos) > 20;                 // 繞池或離得遠：加快腳步追上
+      const goal = nextStep(P(), B.tgt.pos), far = dist2(goal, B.tgt.pos) > 6 || dist2(P(), B.tgt.pos) > 20;                 // 繞池或離得遠：加快腳步追上
       t += B.dt; turnTo(goal.x, goal.z, (far ? 1.8 : 0.85) * speedMul(), B.dt);
       const d = dir(), s = (far ? Math.max(speed, 9) : speed) * speedMul(), nx = P().x + d.x * s * B.dt, nz = P().z + d.z * s * B.dt;
       if (inBounds(nx, nz) || !inBounds(P().x, P().z)) { P().x = nx; P().z = nz; }
@@ -157,11 +159,11 @@ export function createBoss({ scene, world, rig, flags, player, say, startPhase =
       T.lift = -0.5 * e; T.pitch = 0.05 * e; T.hind = Math.sin(B.time * 22) * 0.45 * k; T.tail = Math.sin(B.time * 9) * 0.25 * k;
       if (rubble) { T.neckPull = -0.6 * e; T.neckPitch = 0.12 * e; T.jaw = 0.12 * e; T.foreL = T.foreR = 0.35 * e; }
       else { T.neckPull = TUCK.pull * e; T.neckPitch = TUCK.pitch * e; T.steleX = 0.3 * e; T.foreL = T.foreR = 0.25 * e; }
-      tele.lane(P().x, P().z, d0.x, d0.z, halfW, len, k);
+      tele.lane(P().x, P().z, d0.x, d0.z, halfW, laneShow(len), k);
     });
     if (B.int) { tele.clear(); return; }
-    tele.clear(); setCur(spec.name, 'act', len / (rubble ? 40 : 21)); note(`act:${spec.name}`);
-    const struck = new Set(); let stuck = null; const dur = len / (rubble ? 40 : 21);
+    tele.clear(); const dur = Math.max(len, 4) / (rubble ? 40 : 21); setCur(spec.name, 'act', dur); note(`act:${spec.name}`);
+    const struck = new Set(); let stuck = null;
     const start = P().clone();
     yield* span(dur, (k) => {
       if (stuck) return;
@@ -326,7 +328,7 @@ export function createBoss({ scene, world, rig, flags, player, say, startPhase =
         if (k < 0.7) turnTo(B.tgt.pos.x, B.tgt.pos.z, 3.2, dt); d0 = dir();
         // 卸甲三連撲：伏低、頭頸往前探、張口、雙前肢往後收（蓄力彈出）、尾巴上翹
         { const e = ease(k); T.lift = -0.5 * e; T.pitch = 0.04 * e; T.neckPull = -0.8 * e; T.neckPitch = 0.1 * e; T.jaw = 0.35 * e; T.foreL = T.foreR = 0.5 * e; T.hind = 0.3 * k; T.tail = Math.sin(B.time * 14) * 0.2 * k; }
-        tele.lane(P().x, P().z, d0.x, d0.z, 2.6, maxLen(P(), d0, S.len), k);
+        tele.lane(P().x, P().z, d0.x, d0.z, 2.6, laneShow(maxLen(P(), d0, S.len)), k);
       });
       if (B.int) { tele.clear(); return; }
       tele.clear(); setCur(`${S.name}（第 ${i + 1} 撲）`, 'act', 0.34);

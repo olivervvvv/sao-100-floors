@@ -256,11 +256,11 @@ planting:
       species: [{ id: "peach", name_zh: "桃", count: 2, note: "亭東側，含苞" }]
     - zone: "晚照窗（vp5）"
       species: [{ id: "bamboo", name_zh: "淡竹", count: "一小叢", note: "種在白牆外；黃昏斜陽把竹影與窗格影子一起投在地面，竹影的疏密正好標出真路的轉折" }]
-    - zone: "照影亭（Boss 院內，6 m 孤石）"
+    - zone: "照影亭（Boss 院內，12 m 孤石）"
       species:
         - { id: "black_pine", name_zh: "黑松", count: 1, note: "從孤石側面斜伸向水面，是全園唯一的松" }
         - { id: "moss_fern", name_zh: "青苔與蕨", note: "孤石北面與根部" }
-    - zone: "待晴亭（Boss 院內，4 m 土丘）"
+    - zone: "待晴亭（Boss 院內，8 m 土丘）"
       species: [{ id: "banana", name_zh: "芭蕉", count: 3, note: "亭畔一叢；待晴時聽雨打芭蕉" }]
       gameplay: "light_rain 天候時，芭蕉葉讓雨聲在此處明顯放大，作為音訊地標"
     - zone: "無字殿院（Boss 房）"

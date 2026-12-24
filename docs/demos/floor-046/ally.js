@@ -3,7 +3,7 @@
 // 分工：盾衛只負責吸引與格擋，不對贔屓造成傷害；Phase 2 只聽玩家喊的燈籠，不會自己猜。
 import * as THREE from 'three';
 import { loadModelFromUrl } from '../../shared/models/rig-loader.js';
-import { PLATFORM, COURT, pondSdf, pushOutOfPond, pushOutOfRects } from './config.js';
+import { PLATFORM, COURT, pondSdf, pushOutOfPond, pushOutOfRects, START } from './config.js';
 
 export const ALLY_MODEL_URL = '../../shared/models/npcs/npc_kob_shield_guard.glb';
 const R = 0.4, POND_M = 0.35;                         // 身體半徑、離池岸的餘裕
@@ -41,7 +41,7 @@ export async function createAlly({ scene, world, player, boss }) {
   const shield = buildShield(); body.add(shield);
 
   const A = {
-    group, body, shield, pos: V(1.8, 0, 39.4), yaw: Math.PI, hp: 100, maxHp: 100, guard: false, guardK: 0, dead: false, fallen: 0, stun: 0, down: 0, side: 'out',
+    group, body, shield, pos: V(1.8, 0, START.z + 1.4), yaw: Math.PI, hp: 100, maxHp: 100, guard: false, guardK: 0, dead: false, fallen: 0, stun: 0, down: 0, side: 'out',
     knock: V(), speed: 0, hitT: 0, order: -1, orderBites: 0, onPlat: false, lastResult: '', blocks: 0,
     forward() { return V(Math.sin(this.yaw), 0, Math.cos(this.yaw)); },
     get busy() { return this.fallen > 0 || this.stun > 0 || this.down > 0; },
