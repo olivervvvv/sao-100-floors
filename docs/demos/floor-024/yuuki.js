@@ -1,5 +1,6 @@
 // Yuuki, a third hero for trying out: heroes.js takes her in as slot 3. This file holds her numbers and may be read without a browser.
 // She fights with her own cuts and skills (moves-yuuki.js), Kirito's guard and her own sword (arms_yuuki.glb).
+import { loadHero } from './hero-shade.js';
 import { paintExpression } from '../../shared/avatar/expression.js';
 import { ready, yuukiMoves, yuukiSkills } from './moves-yuuki.js';
 const pair = (key,name) => [[key+'R',name+'R'],[key+'L',name+'L']];
@@ -14,6 +15,9 @@ export const rig = {
   // At her left hip, outside the skirt.
   sheath:{bone:'hips',mouth:[.05,-.140,.915],tip:[-.56,-.290,.49],out:[0,-1,0]}
 };
+
+// The shorts under the skirt, 33244A of the figure's sheet.
+export const shorts = [.0331,.0176,.0685];
 
 // The long hair behind, in three strands, and the two locks before her shoulders. See xi-sway.js for the words.
 const quiet = {drag:.7,widest:3,turn:3};
@@ -50,21 +54,32 @@ export function clearFace(T, chin = 1.285) {
 }
 
 // The skin of the sheet is brighter than a white texture in the light of the game. The red channel of the roughness picture marks it.
-export function warmSkin(material, lift = [2.70,1.92,1.96]) {
-  const before = material.onBeforeCompile;
+// shorts: their colour (linear), for a skirt that goes head over heels. Then poses.js raises `cover` and they reach down to the
+// stockings, so that no bare leg shows under the skirt from any side.
+export function warmSkin(material, lift = [2.70,1.92,1.96], shorts = null) {
+  const before = material.onBeforeCompile, cover = {value:0};
+  if (shorts) material.userData.cover = cover;
   material.onBeforeCompile = shader => {
     before(shader);
+    if (shorts) {
+      shader.uniforms.cover = cover;
+      shader.vertexShader = 'varying vec3 worn;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nworn = position;');
+      shader.fragmentShader = 'varying vec3 worn;\nuniform float cover;\n'+shader.fragmentShader.replace('#include <lights_physical_fragment>',
+        `float hidden = cover*texelRoughness.r*step(worn.y,.80)*step(.55,worn.y)*step(abs(worn.x),.16);
+        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(${shorts.map(v => v.toFixed(4))}),hidden);
+        texelRoughness.r *= 1.-hidden;\n#include <lights_physical_fragment>`);
+    }
     shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_fragment>',
       `diffuseColor.rgb *= mix(vec3(1.),vec3(${lift.map(v => v.toFixed(2))}),texelRoughness.r);\n#include <lights_physical_fragment>`);
   };
-  material.customProgramCacheKey = () => 'floor-024-skin-'+lift;
+  material.customProgramCacheKey = () => 'floor-024-skin-'+lift+shorts;
 }
 
 export async function loadYuuki() {
   const T = await import('three'), {getSmartGltfLoader} = await import('../floor-001/glb-rig-loader.js'), {createSway} = await import('./xi-sway.js'), {looks} = await import('./strike-fx.js');
   looks.yuuki = {color:'#b48cff', inner:.35};
   const small = matchMedia('(pointer: coarse)').matches, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const {scene:model} = await getSmartGltfLoader().loadAsync(small ? './hero_yuuki_low.glb' : './hero_yuuki.glb'), group = new T.Group();
+  const model = await loadHero(T,file => getSmartGltfLoader().loadAsync(file),'yuuki',small), group = new T.Group();
   let face;
   model.traverse(n => { if (n.isSkinnedMesh) { n.frustumCulled = false; n.customDepthMaterial = clearFace(T); face = n; } });
   group.add(model);
@@ -77,7 +92,7 @@ export async function loadYuuki() {
     // Without `knee` the thigh rolls half a turn against the calf.
     group,model,rig:{...rig,knee:new T.Vector3(1,0,0)},sway,face,hasSkin:true,
     // After the evening light, which sets the same hook of the material.
-    finish:() => warmSkin(face.material),
+    finish:() => warmSkin(face.material,undefined,shorts),
     // The fight moves her body. Hair and eyelids follow here.
     updatePose({time = 0, expression}) {
       owed = Math.min(owed+Math.max(0,time-last)*60,4);

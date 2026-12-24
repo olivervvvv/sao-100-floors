@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGait, gaits, roll } from '../docs/demos/floor-024/gait.js';
+import { rollWay } from '../docs/demos/floor-024/roll.js';
 import { createMover, dodge, dodgeStep, fencingSpeed, near, speeds } from '../docs/demos/floor-024/mover.js';
 import { heroes } from '../docs/demos/floor-024/combat-data.js';
 
@@ -181,9 +182,42 @@ test('the body looks along its way outside a fight and at the enemy in one, a tu
   const turn = createMover().step(key(0),0,{combat:true,target:3},dt).yaw;
   assert.ok(turn > 0 && turn <= 6.2832*dt+1e-9);
 });
-test('the dodge covers 3.2 m in 24 steps and is fastest at the start', () => {
+test('the dodge covers 3.6 m in 30 steps, is safe in all of them and leaves .35 s before the next', () => {
   const path = Array.from({length:dodge.steps},(_,i) => dodgeStep(i));
-  assert.ok(Math.abs(path.reduce((a,b) => a+b)-3.2) < 1e-9 && path[0] > path.at(-1)*2);
+  assert.ok(Math.abs(path.reduce((a,b) => a+b)-3.6) < 1e-9 && path.length === 30 && path[0] > path.at(-1)*2);
+  assert.deepEqual(dodge.safe,[0,dodge.steps-1]);
+  assert.equal(dodge.cooldown-dodge.steps,21);
+});
+test('a roll takes as long as the caller says and ends in the stance', () => {
+  for (const [name,spec] of Object.entries(cast)) for (const steps of [21,30]) for (const angle of [0,1.2,-1.5,Math.PI]) {
+    const gait = createGait(spec), b = {x:0,y:0,z:0,yaw:0,vx:0,vz:0}, way = rollWay(angle);
+    gait.reset({...b,mode:'combat'});
+    let last = null, over = 0;
+    for (let i = 1; i <= steps; i++) {
+      gait.step({...b,mode:'roll',share:i/steps,...way},dt);
+      const now = gait.roll();
+      if (last) assert.ok(Math.abs(now.flip-last.flip) < 40 && Math.abs(now.turn-last.turn) < 40,name+' jumps');
+      over = Math.max(over,now.over);
+      last = now;
+    }
+    assert.equal(over,1);
+    assert.ok(Math.abs(last.turn) < 1e-6 && Math.abs(last.flip%360) < 1e-6 && last.own < 1e-6,name+' does not come to its feet');
+    for (const side of sides) gait.stance()[side].forEach((v,i) => assert.ok(Math.abs(v-last[side][i]) < 1e-6));
+    gait.step({...b,mode:'combat',top:3.2},dt);
+    assert.equal(gait.roll(),null);
+  }
+});
+test('a roll goes over the back when that is nearer, so nobody turns further than 100 degrees', () => {
+  assert.equal(rollWay(0).back,false);
+  assert.ok(rollWay(Math.PI).back && Math.abs(rollWay(Math.PI).turn) < 1e-9);
+  for (let a = -3.1; a < 3.2; a += .1) assert.ok(Math.abs(rollWay(a).turn) <= 100*Math.PI/180+1e-9);
+});
+test('without roll data the dodge is still the long fencing step', () => {
+  const gait = createGait(gaits.kirito), b = {x:0,y:0,z:0,yaw:0};
+  gait.reset({...b,mode:'combat'});
+  for (let i = 0; i < 21; i++) { b.x -= .1; gait.step({...b,vx:-6,vz:0,mode:'dodge',top:7},dt); }
+  assert.equal(gait.roll(),null);
+  assert.ok(gait.pose().hips[1] < -.1);
 });
 test('a step of the gait is cheap', t => {
   const from = performance.now();

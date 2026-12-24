@@ -10,6 +10,10 @@ export const footing = ({city, land} = {}) => {
   const beyond = (x, y) => Boolean(land?.on(x,y));
   return (x, z, from = level) => city?.stand(x,-z,from,beyond) ?? (harbour(x,z) ? null : land?.stand(x,-z,from)) ?? null;
 };
+// Ground height under a townsperson, or null over water. Unlike `footing` it does not ask where he comes from: the crowd is moved from
+// street to street and most of it is not drawn, so the last height says nothing about the deck of a bridge he now stands on.
+// Past the city gates the roads carry on.
+export const underfoot = ({city, land}) => (x, z) => city.surface(x,-z) ?? land.stand(x,-z) ?? null;
 // Moves by up to a few decimetres and slides along whatever is in the way.
 export function slide(p, dx, dz, { city, land } = {}) {
   const ground = footing({city,land});

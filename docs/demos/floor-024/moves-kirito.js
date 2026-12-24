@@ -285,9 +285,9 @@ export const kiritoSkills = [
       {at:38,twist:-40,lean:9,hips:[.05,-.14],hand:[.06,.5,1.08],blade:[-.1,.95,.2],off:0,left:[.5,0],step:1}
     ],settle:rest.DR[1]},
   // Turns like a windmill in front, which stops more, but only its first moment parries.
-  {slot:'guard',id:'spinning_shield',name:'旋轉盾',guard:true,factor:.15,parry:6,pace:.3,light:'kirito',wheel:26,grasp:[.35,-.35,.87],
+  {slot:'guard',id:'spinning_shield',name:'旋轉盾',guard:true,factor:.15,parry:14,pace:.3,light:'kirito',wheel:26,grasp:[.35,-.35,.87],
     block:{path:[{at:6,twist:12,lean:4,hips:[-.04,-.12],hand:[.46,.14,1.2],blade:[.1,-.7,.7]}]}},
-  {slot:'guard',id:'cross_block',name:'十字格擋',guard:true,dual:true,factor:.08,parry:8,pace:.2,light:'star',
+  {slot:'guard',id:'cross_block',name:'十字格擋',guard:true,dual:true,factor:.08,parry:16,pace:.2,light:'star',
     block:{path:[{at:4,off:.8},{at:7,twist:2,lean:7,hips:[-.05,-.17],hand:[.4,.12,1.32],blade:[.12,-.74,.66],off:1,offHand:[.44,-.1,1.32],offBlade:[.12,.74,.66]}]}},
   // Down, down, up and down again. The light stands on its corner.
   {...burst,id:'vertical_square',name:'垂直四方斬',light:'kirito',mark:'diamond',line:0,damage:spread(4900,4),stop:lastOf(4,3,9),heavy:lastOf(4,false,true),

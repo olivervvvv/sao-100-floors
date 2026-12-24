@@ -17,8 +17,8 @@ const reached = new Map([[key(...stop.arrive),stop.level]]);
 for (const queue=[[...stop.arrive.map(v => Math.round(v/step)),stop.level]];queue.length;) {
   const [i,j,h] = queue.pop();
   for (const [a,b] of [[i+1,j],[i-1,j],[i,j+1],[i,j-1]]) {
-    const next = land.stand(a*step,b*step,h), k = a+','+b;
-    if (next === null || reached.has(k)) continue;
+    const k = a+','+b, next = reached.has(k) ? null : land.stand(a*step,b*step,h);
+    if (next === null) continue;
     reached.set(k,next);
     queue.push([a,b,next]);
   }

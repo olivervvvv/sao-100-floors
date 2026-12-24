@@ -8,7 +8,7 @@
  * 3. 行近自動浮現低調 SAO 冷鋼玻璃提示膠囊「[E] 檢視銘牌」，按 E 展開／收起，走遠或開系統選單時自動收合。
  */
 
-import { createInteractTargets } from '../../shared/interact/target.js';
+import { createInteractTargets } from '../../../shared/interact/target.js';
 import {
   HERO_LANDMARK_SLOTS,
   OUTSKIRTS_AND_BOSS_SLOTS,

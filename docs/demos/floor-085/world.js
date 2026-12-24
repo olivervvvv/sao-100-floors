@@ -35,6 +35,7 @@ import { Post } from './post.js';
 import { createHero } from './hero.js';
 import { createSharedHud } from './hud-shared.js';
 import { attachFrame } from './hud-frame.js';
+import { createPace } from './pace.js';
 import { createFloorPhoto } from './group-photo-floor.js';
 import { createFeel, hitStop, browserVibrate } from '../../shared/feel/feel.js';
 import { buildP2Props } from './p2-props.js';
@@ -526,6 +527,7 @@ function heroLabels() {
 }
 if (hero) { heroLabels(); hero.onChange(() => { heroLabels(); hud.flash(`切換主角：${hero.name}`); }); }
 let runToggle = false;
+const pace = createPace();
 const face = attachFrame({
   attack: () => fight.attack(), skill: (id) => fight.skill(id), dodge: () => fight.dodge(moveAngle()), guard: (on) => fight.guard(on), use: () => (use(), true),
   select: (slot) => switchHero(slot), map: (open) => hud.toggleMap(open), night: () => setNight(!state.night), sound: () => document.getElementById('mutebtn').click(),
@@ -669,7 +671,16 @@ const up = (e) => drags.delete(e.pointerId);
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('wheel', (e) => { state.dist = T.MathUtils.clamp(state.dist * (1 + Math.sign(e.deltaY) * 0.1), 3.5, 60); e.preventDefault(); }, { passive: false });
 
-addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); post.setSize(innerWidth, innerHeight); });
+// 畫面大小：每幀比對一次。iPhone 轉向時 resize 可能在新尺寸出來之前就送出，之後不再送，所以不能只靠事件
+let viewW = 0, viewH = 0; // 第一幀一定重設：載入中可能已經轉過
+function fitView() {
+  if (innerWidth === viewW && innerHeight === viewH) return;
+  const turned = (innerWidth > innerHeight) !== (viewW > viewH);
+  viewW = innerWidth; viewH = innerHeight;
+  camera.aspect = viewW / viewH; camera.updateProjectionMatrix(); renderer.setSize(viewW, viewH); post.setSize(viewW, viewH);
+  if (turned) { drags.clear(); face.drop(); dispatchEvent(new Event('resize')); } // 再送一次，讓共用觸控介面也換成新方向的排法
+  hud.layout.update(true);
+}
 
 const stats = () => post.stats; // 整幀：陰影、場景與後製都算
 // 主迴圈
@@ -691,17 +702,17 @@ const fpsEl = document.getElementById('fps');
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
   gameTime += dt;
+  fitView();
   // 移動（相對鏡頭方向）
   const [fx, fy] = inputVec();
   const mm = fight.moveMul();
   const mag = Math.min(1, Math.hypot(fx, fy)) * (mm > 0 ? 1 : 0);
   if (mag > 0.08) {
-    const run = (keys.has('ShiftLeft') || keys.has('ShiftRight') || runToggle || (!shud && face.running())) && !fight.tri.engaged;
-    const speed = (run ? 18 : 7) * mag * mm;
+    const speed = pace.speed({ move: mag, stick: shud ? 0 : Math.hypot(...face.vec()), held: keys.has('ShiftLeft') || keys.has('ShiftRight') || runToggle, boss: fight.tri.engaged && !fight.tri.dead }) * mm;
     const dir = state.camYaw + Math.atan2(fx, fy);
     tryMove(state.x + Math.sin(dir) * speed * dt, state.y + Math.cos(dir) * speed * dt);
     // 腳步聲：依步幅觸發，地面種類依所在區域與是否涉水
-    stepPhase += speed * dt / (run ? 2.6 : 1.7);
+    if (speed > 0) stepPhase += speed * dt / (hero ? hero.stepLength(speed) : 0.9);
     if (stepPhase >= 1) { stepPhase -= 1; sfx.play(stepSurface(state.lastNode || 'nidrat', heightAt(state.x, state.y) < WATER_LEVEL - 0.1)); }
     if (!fight.busy && !fight.pc.guarding) {
     let dyaw = dir - state.yaw; dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
@@ -722,9 +733,9 @@ function frame() {
   const gh = heightAt(state.x, state.y);
   const ph = Math.max(gh, WATER_LEVEL - 0.6, deckAt(state.x, state.y), plazaTop(state.x, state.y));
   if (!photo?.busy) {
-  player.position.set(state.x, ph + (mag > 0.08 ? Math.abs(Math.sin(t * 10)) * 0.06 : 0), -state.y);
+  player.position.set(state.x, ph + (!hero && mag > 0.08 ? Math.abs(Math.sin(t * 10)) * 0.06 : 0), -state.y);
   player.rotation.y = -state.yaw;
-  hero?.update(dt, { time: t, run: mag > 0.08 && (keys.has('ShiftLeft') || keys.has('ShiftRight') || runToggle || (!shud && face.running())), fighting: fight.pc.guarding || !!fight.swing });
+  hero?.update(dt, { time: t, fighting: fight.pc.guarding || !!fight.swing });
   }
   // 鏡頭
   // 鏡頭被地形擋住時往角色拉近（谷道、岩壁）

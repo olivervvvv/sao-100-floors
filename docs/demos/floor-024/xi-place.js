@@ -1,6 +1,7 @@
 // Xi at the end of the pier: loads her for her hours, brings her out of the mist, lets her notice the player and talk.
 import * as T from 'three';
 import { loadXi } from './xi.js';
+import { ownDepth } from './fewer.js';
 import { release } from './heroes.js';
 import { lightPeople } from './people-light.js';
 import { createOutline } from './outline.js';
@@ -55,8 +56,8 @@ async function arrive(scene) {
   motion.put(at.x,at.z,spot.yaw);
   // She only stands here, so the bounds of her first pose hold.
   face.frustumCulled = true;
-  const parts = [];
-  root.traverse(o => { if (o.isMesh) parts.push(o); });
+  const parts = [], depth = ownDepth(T);
+  root.traverse(o => { if (o.isMesh) { parts.push(o); o.customDepthMaterial = depth; } });
   // While she fades, a copy that writes depth only hides what lies inside her. Both come after the water.
   const veils = parts.map(part => {
     const veil = part.clone(false);
@@ -74,7 +75,7 @@ async function arrive(scene) {
   lightPeople(root);
   root.visible = false;
   scene.add(root);
-  return {...figure,parts,veils,mist:createMist(scene),outline:createOutline({xi:[figure.sword]})};
+  return {...figure,parts,veils,depth,mist:createMist(scene),outline:createOutline({xi:[figure.sword]})};
 }
 
 // Joins her to the quest, so that main.js needs no second prompt, dialogue or pause.
@@ -87,6 +88,7 @@ export function meetXi({scene,player,land,clock}, quest) {
     if (!figure) return;
     figure.mist.dispose();
     figure.outline.dispose();
+    figure.depth.dispose();
     release({group:figure.root});
     figure = null;
   }

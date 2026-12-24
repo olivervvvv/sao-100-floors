@@ -35,9 +35,11 @@ function checkTrack(file, track) {
     return;
   }
   const nonLoopingSting = track.loop?.enabled === false;
+  // 有錄製檔（recording）的曲目不佔即時合成的效能，長度上限放寬到 64 小節。
+  const longest = track.recording ? 64 : 32;
   if (!Number.isInteger(track.bars) ||
-      (nonLoopingSting ? track.bars < 4 || track.bars > 8 : track.bars < 16 || track.bars > 32)) {
-    fail(file, nonLoopingSting ? "非循環短句的 bars 必須為 4–8 的整數" : "循環曲的 bars 必須為 16–32 的整數");
+      (nonLoopingSting ? track.bars < 4 || track.bars > 8 : track.bars < 16 || track.bars > longest)) {
+    fail(file, nonLoopingSting ? "非循環短句的 bars 必須為 4–8 的整數" : `循環曲的 bars 必須為 16–${longest} 的整數`);
   }
   if (!track.key || typeof track.key.tonic !== "string" || typeof track.key.scale !== "string") {
     fail(file, "key 必須含 tonic 與 scale");
@@ -58,6 +60,12 @@ function checkTrack(file, track) {
 
   const beatsPerBar = track.timeSignature[0] * 4 / track.timeSignature[1];
   const totalBeats = track.bars * beatsPerBar;
+  if (track.recording !== undefined) {
+    const { file: audio, gain, settle } = track.recording;
+    if (audio !== `${track.id}.mp3`) fail(file, "recording.file 必須為 <id>.mp3");
+    if (!finiteNumber(gain) || gain <= 0 || gain > 2) fail(file, "recording.gain 必須在 0–2");
+    if (!Number.isInteger(settle) || settle < 1 || settle > 4) fail(file, "recording.settle 必須為 1–4 小節");
+  }
   const loop = track.loop;
   if (nonLoopingSting) {
     if (!loop || loop.enabled !== false || Object.hasOwn(loop, "startBeat") || Object.hasOwn(loop, "endBeat")) {
@@ -174,5 +182,5 @@ if (failures.length > 0) {
   for (const failure of failures) console.error(`- ${failure}`);
   process.exitCode = 1;
 } else {
-  console.log(`音樂校驗通過：${names.length} 首；循環曲為 16–32 小節，非循環短句為 4–8 小節，序列、循環點與音域合法。`);
+  console.log(`音樂校驗通過：${names.length} 首；循環曲為 16–32 小節（有錄製檔者至多 64），非循環短句為 4–8 小節，序列、循環點與音域合法。`);
 }

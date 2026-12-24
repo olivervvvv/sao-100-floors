@@ -39,9 +39,10 @@ dialog.ac-menu::backdrop{background:radial-gradient(ellipse at center,#0f172a1c 
   font:inherit;font-size:14px;line-height:1.3;text-align:left;letter-spacing:.04em;cursor:pointer;touch-action:manipulation;
 }
 .ac-menu :where(#menuBody,.host) button:not(.ac-line):disabled{color:#94a3b8;background:#f1f5f9;cursor:default}
-.ac-menu :where(#menuBody,.host) [aria-pressed=true]{background:linear-gradient(135deg,#38bdf8,var(--cy2));color:#fff;border-color:var(--cy2)}
-.ac-menu :where(#menuBody,.host) [aria-pressed=true] small,.ac-menu #menuBody .mpick[aria-pressed=true] i{color:#e0f2fe}
 .ac-menu #menuBody :is(.dim,small,dt,.mpick i){color:var(--soft)}
+/* A chosen button must outweigh the plain one above, or its pale words stand on white. The blues are dark enough for them (4.5:1). */
+.ac-menu :is(#menuBody,.host) [aria-pressed=true]{background:linear-gradient(135deg,#0369a1,#075985);color:#fff;border-color:#075985}
+.ac-menu :is(#menuBody,.host) button[aria-pressed=true] :is(.dim,small,i){color:#e0f2fe}
 .warn{color:#b45309}
 .ac-menu textarea{width:100%;box-sizing:border-box;margin:6px 0;padding:8px;border:1px solid var(--line);border-radius:2px;background:#fffffff0;color:var(--ink);font:12px/1.4 var(--ui)}
 .ac-menu textarea:focus{outline:none;border-color:var(--cy)}

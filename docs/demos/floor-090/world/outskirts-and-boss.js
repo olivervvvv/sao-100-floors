@@ -17,7 +17,7 @@ import * as THREE from 'three';
 import { METRICS, OUTSKIRTS_AND_BOSS_SLOTS } from '../config/world-data.js';
 import { getGorgeFactor, getTerrainHeight } from '../engine/terrain-collision.js';
 import { injectClayShader } from '../engine/asset-slots.js';
-import { spawnGlbClones, spawnGlbInstanced } from '../engine/glb-batch-spawner.js';
+import { spawnGlbClones, spawnGlbInstanced, spawnGlbLodInstanced } from '../engine/glb-batch-spawner.js';
 import { createOverlookStonePavingMaterial } from './hero-south-overlook.js';
 
 function clamp(v, lo, hi) {
@@ -1910,10 +1910,19 @@ export function buildOutskirtsAndBoss(scene, slotRegistry) {
       vDummy.rotation.set(leanX, yaw, leanZ);
       vDummy.scale.set(hScale, hScale * (0.94 + rRand() * 0.14), hScale);
       vDummy.updateMatrix();
+      const pineEntry = {
+        x: tx,
+        y: ty,
+        z: tz,
+        tiltX: leanX,
+        rotY: yaw,
+        tiltZ: leanZ,
+        scaleXYZ: [hScale, hScale * (0.94 + rRand() * 0.14), hScale]
+      };
       if (useWindBentVariant) {
-        pineBMats.push(vDummy.matrix.clone());
+        pineBMats.push(pineEntry);
       } else {
-        pineAMats.push(vDummy.matrix.clone());
+        pineAMats.push(pineEntry);
       }
 
       // 林緣伴生精雕覆霜冬青灌木與微光花簇（取代多面體假灌木球！）
@@ -1934,19 +1943,21 @@ export function buildOutskirtsAndBoss(scene, slotRegistry) {
     }
   }
 
-  // 批次掛載 Blender 5.3 獨立建模的兩款高海拔覆雪寒松 .glb（免投高模陰影以省 ShadowMap 算力，保留接收陰影！）
-  spawnGlbInstanced(root, './models/foliage/f090_alpine_pine_a.glb', pineAMats, {
-    targetHeight: 12.0,
-    sinkY: 0.05,
-    frostStrength: 0.18,
-    castShadow: false
-  });
-  spawnGlbInstanced(root, './models/foliage/f090_alpine_pine_b.glb', pineBMats, {
-    targetHeight: 9.6,
-    sinkY: 0.05,
-    frostStrength: 0.18,
-    castShadow: false
-  });
+  // [v3.3 無損修復] 補齊荒原 32 處寒松林遺漏之既有 3D _lod1 雙級切換（近景 88m 滿血原模、遠景真實 3D _lod1，零紙片替身！）
+  spawnGlbLodInstanced(
+    root,
+    './models/foliage/f090_alpine_pine_a.glb',
+    '../../shared/winter-christmas-pack/props/f090_alpine_pine_wide_lod1.glb',
+    pineAMats,
+    { targetHeight: 12.0, sinkY: 0.05, frostStrength: 0.18, lodDistance: 88.0, castShadow: false }
+  );
+  spawnGlbLodInstanced(
+    root,
+    './models/foliage/f090_alpine_pine_b.glb',
+    '../../shared/winter-christmas-pack/props/f090_alpine_pine_bushy_lod1.glb',
+    pineBMats,
+    { targetHeight: 9.6, sinkY: 0.05, frostStrength: 0.18, lodDistance: 82.0, castShadow: false }
+  );
 
   if (shrubMats.length > 0) {
     spawnGlbInstanced(root, './models/props/f090_snow_bush.glb', shrubMats, {

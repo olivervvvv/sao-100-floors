@@ -567,6 +567,15 @@ class TestFloor080Consistency(unittest.TestCase):
                     self.assertEqual(len(point), 3)
                     self.assertTrue(all(type(value) in (int, float) and math.isfinite(value) for value in point))
 
+    def test_teleport_keeps_its_own_facing(self):
+        """傳送時要停掉開場的固定機位，不然每幀都會蓋掉傳送點的朝向；坡道的傳送點要順著坡道往上看。"""
+        main_js = (DEMO_DIR / "main.js").read_text(encoding="utf-8")
+        body = re.search(r"function teleportWalk\(key\) \{(.*?)\n\}", main_js, re.S)
+        self.assertIsNotNone(body)
+        self.assertIn("stopHeroBreathing();", body.group(1))
+        ramp_yaws = re.findall(r"\bramp(?::|\s*=)\s*\{.*?yaw: ([^,}\n]+)", main_js, re.S)
+        self.assertEqual([y.strip() for y in ramp_yaws], ["-Math.PI / 2"] * 2)
+
     def test_mat_audit_runs(self) -> None:
         """材質稽核在 budget.js，main.js 掛到 __td；材質表的列和上限要在。"""
         budget = (DEMO_DIR / "budget.js").read_text(encoding="utf-8")

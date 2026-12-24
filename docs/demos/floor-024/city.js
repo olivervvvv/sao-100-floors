@@ -4,6 +4,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { local, deckHeight } from './city-map.js';
 import { groundMaterial } from './ground.js';
 import { markThin, seeThrough } from './see-through.js';
+import { caster, distant, plainHouse } from './fewer.js';
+import { createHidden } from './hidden-houses.js';
+import { liftShade, marks, stoneLight } from './shade-lift.js';
 
 const tone = {wall:0xb9b4a8,roof:0x5f7079,stone:0x8f8f88,wood:0x7c6a58,copper:0x5d8378,lamp:0xe6c68a,awning:0xa65a48};
 
@@ -113,7 +116,7 @@ function slab(ring, level) {
   return geometry.rotateX(-Math.PI/2).translate(0,-.6,0);
 }
 
-const nearRange = 62;  // metres from the walker at which a house gets its detailed model
+const nearRange = 45;  // metres from the walker at which a house gets its detailed model
 const washes = [0xfff8ea,0xf7dfb2,0xf1c9a5,0xd9e2df,0xe9d3c4,0xdfe3c8,0xfff1d0].map(c => new T.Color(c));
 
 // Wall wash, rising damp and window light, on top of the shared atlas.
@@ -134,6 +137,8 @@ export function townMaterial(source) {
         #ifdef USE_BATCHING_COLOR
           vWash = getBatchingColor(getIndirectIndex(gl_DrawID)).rgb;
         #endif`);
+    liftShade(shader,'evening');
+    stoneLight(shader);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>',`#include <common>
         varying vec4 vKit; varying vec3 vWash; varying vec3 vSpot;
@@ -160,7 +165,11 @@ export function townMaterial(source) {
 
 const propModel = {'quay-crane':['crane',90],'scout-notice':['notice',0],'sign-n':['signpost',90],'sign-e':['signpost',0],
   'sign-w':['signpost',180],'sign-s':['signpost',-90],'well-garden':['well',0]};
-const furnitureRange = 48, white = new T.Color(1,1,1);
+// Metres beyond which a lamp post, or a bridge or stair, is too thin to make out (under a pixel wide, under two high). The houses stay: they are the skyline.
+const thin = {lamp:700,bridge:1100};
+// Metres from which a far model gives way to its form for the horizon: a lamp by coarse points, a gabled house as plain walls and roof.
+const horizon = kind => kind === 'lamp' ? 140 : 700;
+const furnitureRange = 48, castRange = 26, white = new T.Color(1,1,1);
 
 // The whole town is one draw. Houses and lamps swap between a near and a far model, small things fade out of the list.
 function models(scene, city, kit, outside) {
@@ -171,15 +180,25 @@ function models(scene, city, kit, outside) {
     // Faces never share corners, so this gives flat normals without storing them in the file.
     o.geometry.computeVertexNormals();
     parts[o.name] = o;
-    vertices += o.geometry.attributes.position.count;
-    indices += o.geometry.index.count;
   });
+  // The attributes that see-through posts and marked stones need are set before the copies are made.
+  const extra = {};
+  for (const [name,o] of Object.entries(parts)) {
+    markThin(o.geometry,/^(lamp|signpost|notice|nets)/.test(name));
+    marks[name]?.(o.geometry.attributes.color);
+    const kind = name.replace(/-far$/,'');
+    extra[name] = name !== kind ? {distant:city.types[kind]?.roof.startsWith('gable') && !city.types[kind].open ? plainHouse(T,o.geometry,city.types[kind]) : distant(T,o.geometry,kind === 'lamp' ? .25 : .8)} : parts[name+'-far'] && !/^(lamp|stall)$/.test(name) ? {cast:caster(T,o.geometry)} : {};
+    for (const g of [o.geometry,...Object.values(extra[name])]) {
+      vertices += g.attributes.position.count;
+      indices += g.index.count;
+    }
+  }
   const items = [
     ...city.buildings.filter(b => !city.types[b.type].model).map(b => ({...b,model:b.type,range:nearRange+Math.hypot(city.types[b.type].width,city.types[b.type].depth)/2})),
-    ...(city.furniture ?? []).map(f => ({...f,model:f.kind,range:furnitureRange})),
+    ...(city.furniture ?? []).map(f => ({...f,model:f.kind,range:furnitureRange,out:thin[f.kind]})),
     ...city.props.filter(p => propModel[p.id]).map(p => ({...p,model:propModel[p.id][0],rot:propModel[p.id][1],level:.8})),
-    ...city.bridges.map(b => ({model:b.id,center:b.path[0],rot:Math.atan2(b.uy,b.ux)*180/Math.PI,level:0})),
-    ...city.stairs.map(s => ({model:s.id,center:s.bottom,rot:Math.atan2(s.uy,s.ux)*180/Math.PI,level:0})),
+    ...city.bridges.map(b => ({out:thin.bridge,model:b.id,center:b.path[0],rot:Math.atan2(b.uy,b.ux)*180/Math.PI,level:0})),
+    ...city.stairs.map(s => ({out:thin.bridge,model:s.id,center:s.bottom,rot:Math.atan2(s.uy,s.ux)*180/Math.PI,level:0})),
     ...city.islands.map(i => ({model:'quay-'+i.id,center:[0,0],level:0})),
     // Wall colours follow the order of this list, so anything new goes last.
     ...outside.filter(p => parts[p.kind]).map(p => ({level:.8,range:furnitureRange,...p,model:p.kind}))
@@ -191,10 +210,10 @@ function models(scene, city, kit, outside) {
   const batch = new T.BatchedMesh(items.length,vertices,indices,material);
   const ids = {}, pieces = [];
   for (const [name,o] of Object.entries(parts)) {
-    markThin(o.geometry,/^(lamp|signpost|notice|nets)/.test(name));
     ids[name] = batch.addGeometry(o.geometry);
+    for (const [kind,geometry] of Object.entries(extra[name])) ids[name+'-'+kind] = batch.addGeometry(geometry);
   }
-  const place = new T.Object3D(), swaps = [];
+  const place = new T.Object3D(), size = new T.Vector3(), swaps = [], outs = [], hideable = [], box = new T.Box3();
   items.forEach((b,i) => {
     place.position.set(b.center[0],b.level,-b.center[1]);
     place.rotation.y = (b.rot ?? 0)*Math.PI/180;
@@ -204,22 +223,64 @@ function models(scene, city, kit, outside) {
     batch.setMatrixAt(id,place.matrix);
     batch.setColorAt(id,b.moves ? white : washes[Math.abs(i*5+Math.round(b.center[0]))%washes.length]);
     if (b.moves) pieces.push({kind:b.kind,center:b.center,place:matrix => batch.setMatrixAt(id,matrix),tint:color => batch.setColorAt(id,color)});
+    // Anything else that is not a house goes when its longest side is under about three pixels.
+    batch.getBoundingBoxAt(far ?? near,box).getSize(size);
+    if (!b.out && !b.type && !b.moves && !b.range) b.out = Math.min(900,300*Math.max(size.x,size.y,size.z));
+    if (b.out && (far !== undefined || !b.range)) outs.push({id,x:b.center[0],z:-b.center[1],out:b.out,seen:true});
+    // What is seen from afar can stand behind houses; the paving's edges and what moves are left alone.
+    if ((far !== undefined || b.out) && !b.moves) {
+      box.applyMatrix4(place.matrix);
+      hideable.push({id,min:box.min.clone(),max:box.max.clone(),hidden:0});
+    }
     if (!b.range) return;
     if (far === undefined) batch.setVisibleAt(id,false);
-    swaps.push({id,x:b.center[0],z:-b.center[1],reach:b.range,near,far,close:false});
+    swaps.push({id,x:b.center[0],z:-b.center[1],reach:b.range,near,far,distant:ids[b.model+'-far-distant'],from:horizon(b.model),cast:ids[b.model+'-cast'],now:far});
   });
   scene.add(batch);
-  return {pieces,update(p,quality,evening,wet) {
+  // Only for the shadow a near house takes its plain form, or its far model when it stands off the lit square round the player.
+  const cast = batch.onBeforeShadow;
+  let shaded = [], behind = null, was = null;
+  const gone = new Set();
+  batch.onBeforeShadow = (...all) => {
+    for (const h of shaded) batch.setGeometryIdAt(h.id,h.away > castRange ? h.far : h.cast);
+    // A house out of sight can still throw a shadow into the picture.
+    const back = hideable.filter(h => h.hidden && !gone.has(h.id));
+    for (const h of back) batch.setVisibleAt(h.id,true);
+    cast.apply(batch,all);
+    for (const h of back) batch.setVisibleAt(h.id,false);
+    for (const h of shaded) batch.setGeometryIdAt(h.id,h.near);
+  };
+  function hide(eye) {
+    const now = behind?.update(eye) ?? null;
+    if (now === was) return;
+    was = now;
+    hideable.forEach((h,i) => {
+      const hidden = now ? now[i] : 0;
+      if (hidden === h.hidden) return;
+      h.hidden = hidden;
+      batch.setVisibleAt(h.id,!hidden && !gone.has(h.id));
+    });
+  }
+  return {pieces,hide,walls(blocked) { behind = createHidden(blocked,hideable); },update(p,quality,evening,wet) {
     uniforms.evening.value = evening;
     uniforms.wet.value = wet;
-    const scale = quality === 'laptop' ? 1 : .45;
+    const scale = quality === 'laptop' ? 1 : .62;
     for (const h of swaps) {
       // A few metres of slack stop a model from flickering at the edge of the range.
-      const close = Math.hypot(h.x-p.x,h.z-p.z) < h.reach*scale+(h.close ? 4 : 0);
-      if (close === h.close) continue;
-      h.close = close;
+      const away = h.away = Math.hypot(h.x-p.x,h.z-p.z), close = away < h.reach*scale+(h.now === h.near ? 4 : 0);
+      const now = close ? h.near : away > h.from+(h.now === h.distant ? 0 : 20) ? h.distant : h.far;
+      if (now === h.now) continue;
+      h.now = now;
       if (h.far === undefined) batch.setVisibleAt(h.id,close);
-      else batch.setGeometryIdAt(h.id,close ? h.near : h.far);
+      else batch.setGeometryIdAt(h.id,now);
+    }
+    shaded = swaps.filter(h => h.now === h.near && h.cast !== undefined);
+    for (const o of outs) {
+      const seen = Math.hypot(o.x-p.x,o.z-p.z) < o.out+(o.seen ? 20 : 0);
+      if (seen === o.seen) continue;
+      o.seen = seen;
+      if (seen) gone.delete(o.id); else gone.add(o.id);
+      batch.setVisibleAt(o.id,seen && !hideable.find(h => h.id === o.id)?.hidden);
     }
   }};
 }
@@ -230,7 +291,12 @@ function lampLight(scene, city, outside) {
     const [x,y] = local(f,0,-.55);
     return new T.Vector3(x,f.level ?? .8,-y);
   });
-  const paved = place(city.furniture ?? []), lamps = [...paved,...place(outside)];
+  const paved = place(city.furniture ?? []);
+  // The open market hall has a deep roof that no street lamp reaches. When its edge is nearer than any lamp, the same light stands under the ridge.
+  const hall = city.buildings.find(b => b.type === 'market-hall'), {width,depth} = city.types['market-hall'];
+  const under = new T.Vector3(hall.center[0],hall.level+1,-hall.center[1]);
+  const toHall = p => Math.hypot(Math.max(0,Math.abs(p.x-under.x)-width/2),Math.max(0,Math.abs(p.z-under.z)-depth/2));
+  const lamps = [...paved,...place(outside)];
   const strength = {value:0};
   const pools = new T.InstancedMesh(new T.PlaneGeometry(9,9).rotateX(-Math.PI/2),new T.ShaderMaterial({
     uniforms:{strength},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
@@ -246,7 +312,8 @@ function lampLight(scene, city, outside) {
     pools.visible = evening > .01;
     let best = lamps[0];
     for (const lamp of lamps) if (lamp.distanceToSquared(p) < best.distanceToSquared(p)) best = lamp;
-    if (best.distanceTo(p) > 40) return false;
+    if (toHall(p) < best.distanceTo(p)) best = under;
+    else if (best.distanceTo(p) > 40) return false;
     light.position.set(best.x,best.y+2.5,best.z);
     return true;
   };
@@ -267,10 +334,14 @@ export function buildCity(scene, city, kit, outside) {
       shell.hull(ring(0),ring(h),tone.stone);
     }
   }
+  // What hides things from the eye: closed houses only. The shell above also has the side walls of halls that are really open.
+  const closed = collector();
+  for (const b of city.buildings) if (/^(gable|hip)/.test(city.types[b.type].roof) && !city.types[b.type].open && !city.types[b.type].gate) building(b,city.types[b.type],closed);
+  const screen = closed.mesh();
   const solid = shell.mesh();
   solid.visible = false;
   scene.add(solid);
-  const {pieces,update:updateModels} = models(scene,city,kit,outside), updateLamps = lampLight(scene,city,outside);
+  const {pieces,hide,walls,update:updateModels} = models(scene,city,kit,outside), updateLamps = lampLight(scene,city,outside);
   const paving = {island:groundMaterial(T,'road'),plaza:groundMaterial(T,'plaza'),float:groundMaterial(T,'quay')};
   const floats = isle => isle.id.startsWith('islet');
   for (const [material,isles] of [[paving.island,city.islands.filter(i => !floats(i))],[paving.float,city.islands.filter(floats)]]) {
@@ -282,7 +353,7 @@ export function buildCity(scene, city, kit, outside) {
   const plaza = new T.Mesh(new T.ShapeGeometry(new T.Shape(city.plaza.map(p => new T.Vector2(...p)))).rotateX(-Math.PI/2),paving.plaza);
   plaza.position.y = .803;
   scene.add(plaza);
-  return {solids:[solid],pieces,update(p,quality,evening,wet,light) {
+  return {solids:[solid],screen,pieces,hide,walls,update(p,quality,evening,wet,light) {
     updateModels(p,quality,evening,wet);
     return updateLamps(p,evening,light);
   }};

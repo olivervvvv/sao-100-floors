@@ -81,7 +81,10 @@ export async function loadHarbor(scene, land) {
   const T = await import('three');
   const { getSmartGltfLoader } = await import('../floor-001/glb-rig-loader.js');
   const { seeThrough } = await import('./see-through.js');
+  const { brightenShade } = await import('./shade-lift.js');
   const kit = (await getSmartGltfLoader().loadAsync('./harbor.glb')).scene;
+  // The file names no material, and the glTF default is bare metal: without a reflection picture it is black wherever the sun does not hit it.
+  kit.traverse(o => { if (o.isMesh) o.material.metalness = 0; });
   function put(name,x,y,z,parent=scene,turn=0) {
     const mesh = kit.getObjectByName(name).clone();
     mesh.position.set(x,y,z);
@@ -90,7 +93,7 @@ export async function loadHarbor(scene, land) {
     return mesh;
   }
   const thin = {};
-  for (const name of ['Rail','Lamp','Beacon']) thin[name] = seeThrough(kit.getObjectByName(name).material.clone());
+  for (const name of ['Rail','Lamp','Beacon']) thin[name] = brightenShade(seeThrough(kit.getObjectByName(name).material.clone()));
   const at = new T.Object3D();
   function matrixOf([x,y,z,s=1,turn=0,thin=1]) {
     at.position.set(x,y,z);
@@ -99,20 +102,15 @@ export async function loadHarbor(scene, land) {
     at.updateMatrix();
     return at.matrix.clone();
   }
-  function batch(name,points) {
-    const source = kit.getObjectByName(name);
-    const mesh = new T.InstancedMesh(source.geometry,thin[name] ?? source.material,points.length);
-    points.forEach((p,i) => mesh.setMatrixAt(i,matrixOf(p)));
-    scene.add(mesh);
-  }
   // Rails, lamps and piles of every road share one mesh each and only the ones near the player are filled in, so a long road costs
   // three draws and never the whole floor's triangles. Thin posts: no shadow of their own.
-  const windows = {Rail:[],Lamp:[],Beacon:[],HeadLamp:[],Blob:[],Glint:[]};
+  const windows = {Rail:[],Lamp:[],Beacon:[],HeadLamp:[],Blob:[],Glint:[],Casks:[],FishRack:[],Shore:[]};
   const loader = getSmartGltfLoader();
   const near = await Promise.all(['bridge-knot','bridge-knot_low','fish-basket','fish-basket_low'].map(name => loader.loadAsync('./'+name+'.glb').then(g => g.scene)));
   const parts = model => { const out = []; model.updateMatrixWorld(true); model.traverse(o => { if (o.isMesh) out.push(o); }); return out; };
   const props = [{name:'Knot',models:near.slice(0,2),list:[]},{name:'Basket',models:near.slice(2),list:[]}];
-  const reach = {laptop:160,phone:90};
+  // Metres to which the pieces are drawn, and from which a rail, a lamp and a pile are plain boxes.
+  const reach = {laptop:160,phone:90}, plainFrom = {laptop:26,phone:14}, solid = new Set(['Casks','FishRack','Shore']);
   const stock = (name,points) => windows[name].push(...points.map(p => ({x:p[0],z:p[2],m:matrixOf(p)})));
   for (const road of land.roads.filter(r => r.surface !== 'pier')) {
     const {rails,lamps,piles,knots} = railings(land,road);
@@ -143,16 +141,31 @@ export async function loadHarbor(scene, land) {
   head.emissive.set(0xffc874);
   head.emissiveIntensity = 1.5;
   const extra = {HeadLamp:[kit.getObjectByName('Lamp').geometry,head],Blob:blob(T),Glint:glint(T)};
+  const mine = name => land.props.filter(p => p.kind === name).map(p => [p.center[0],p.level ?? .8,-p.center[1],1,p.rot*Math.PI/180]);
+  stock('Casks',[[-435,.8,-6.8],[-433.7,.8,-6.8],...mine('Casks')]);
+  stock('FishRack',[[-433.85,.8,-6.65],...mine('FishRack')]);
+  stock('Shore',mine('Shore'));
+  const { lightShadow } = await import('./fewer.js');
+  const { plainForm } = await import('./far-posts.js');
   const shown = Object.entries(windows).map(([name,list]) => {
     const [geometry,material] = extra[name] ?? [kit.getObjectByName(name).geometry,thin[name] ?? kit.getObjectByName(name).material];
     const mesh = new T.InstancedMesh(geometry,material,Math.max(1,list.length));
     mesh.count = 0;
     mesh.visible = false;
     mesh.frustumCulled = false;
-    mesh.userData.flat = true;
+    if (name === 'Shore') lightShadow(T,mesh,.15);
+    // Goods and shore stones cast a shadow, thin posts and lights do not.
+    mesh.userData.flat = !solid.has(name);
     mesh.name = 'harbor:'+name;
     scene.add(mesh);
-    return {list,mesh};
+    let plain = null;
+    if (thin[name] || name === 'HeadLamp') {
+      plain = new T.InstancedMesh(plainForm(T,geometry),material,Math.max(1,list.length));
+      Object.assign(plain,{count:0,visible:false,frustumCulled:false,name:mesh.name+' plain'});
+      plain.userData.flat = true;
+      scene.add(plain);
+    }
+    return {list,mesh,plain,close:[]};
   });
   props[1].list.push({x:basketAt[0],z:basketAt[2],m:matrixOf([basketAt[0],basketAt[1],basketAt[2],1,basketAt[3]])});
   // One instanced mesh per mesh of each model; a mesh's own transform in its file is kept.
@@ -175,13 +188,8 @@ export async function loadHarbor(scene, land) {
     if (around && wide === quality && Math.hypot(x-around[0],z-around[1]) < 4) return;
     around = [x,z]; wide = quality;
     const r2 = reach[quality === 'laptop' ? 'laptop' : 'phone']**2;
-    for (const {list,mesh} of shown) {
-      let n = 0;
-      for (const p of list) if ((p.x-x)**2+(p.z-z)**2 < r2) mesh.setMatrixAt(n++,p.m);
-      mesh.count = n;
-      mesh.visible = n > 0;
-      mesh.instanceMatrix.needsUpdate = true;
-    }
+    for (const s of shown) s.close = s.list.filter(p => (p.x-x)**2+(p.z-z)**2 < r2);
+    seen = null;
     const laptop = quality === 'laptop', p2 = propReach[laptop ? 'laptop' : 'phone']**2, own = new T.Matrix4();
     for (const {list,sets} of props) sets.forEach((meshes,k) => {
       const use = (k === 0) === laptop;
@@ -194,10 +202,34 @@ export async function loadHarbor(scene, land) {
       }
     });
   }
-  const mine = name => land.props.filter(p => p.kind === name).map(p => [p.center[0],p.level ?? .8,-p.center[1],1,p.rot*Math.PI/180]);
-  batch('Casks',[[-435,.8,-6.8],[-433.7,.8,-6.8],...mine('Casks')]);
-  batch('FishRack',[[-433.85,.8,-6.65],...mine('FishRack')]);
-  batch('Shore',mine('Shore'));
+  // Of the pieces near the player only those in the picture are drawn. They are sorted out again when the camera has moved or turned a
+  // little; the room round each piece covers what the camera can turn in between.
+  let seen = null;
+  const cone = new T.Frustum(), view = new T.Matrix4(), ball = new T.Sphere(), eye = new T.Vector3(), way = new T.Vector3();
+  function cull(camera) {
+    camera.getWorldPosition(eye);
+    camera.getWorldDirection(way);
+    if (seen && seen.eye.distanceTo(eye) < .5 && seen.way.dot(way) > .9985 && seen.fov === camera.fov && seen.wide === camera.aspect) return;
+    seen = {eye:eye.clone(),way:way.clone(),fov:camera.fov,wide:camera.aspect};
+    cone.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    const from = plainFrom[wide === 'laptop' ? 'laptop' : 'phone'];
+    for (const {close,mesh,plain} of shown) {
+      let n = 0, far = 0;
+      for (const p of close) {
+        const away = Math.hypot(p.x-eye.x,p.z-eye.z);
+        ball.center.set(p.x,1,p.z);
+        ball.radius = 5+.08*away;
+        // A shadow can fall into the picture from beside it.
+        if (!cone.intersectsSphere(ball) && !(mesh.castShadow && away < 20)) continue;
+        if (plain && away > from) plain.setMatrixAt(far++,p.m); else mesh.setMatrixAt(n++,p.m);
+      }
+      for (const [m,count] of [[mesh,n],[plain,far]]) if (m) {
+        m.count = count;
+        m.visible = count > 0;
+        m.instanceMatrix.needsUpdate = true;
+      }
+    }
+  }
   put('Hangers',-429.12,3,-3.32);
   for (const {a,b,ux,uy} of land.sides.filter(s => s.barrier)) put('Gate',(a[0]+b[0])/2,.8,-(a[1]+b[1])/2,scene,Math.atan2(uy,ux)-Math.PI/2);
   for (const {text,center:[x,y],height,rot,size:[width,tall]} of land.signs) {
@@ -227,6 +259,7 @@ export async function loadHarbor(scene, land) {
     frame: board=>put('Frame',0,-2.95,0,board),
     canopy: ferry=>put('Awning',0,0,0,ferry),
     place:fill,
+    cull,
     update(eve) {
       glass.emissiveIntensity = eve ? 2.8 : .08;
     }

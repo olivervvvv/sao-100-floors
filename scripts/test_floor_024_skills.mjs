@@ -131,13 +131,13 @@ test('the guard parries at first and then lets a part through, differently for e
     assert.ok(skills.raise() && !skills.raise());
     for (let i = 0; i < parry; i++) { assert.equal(skills.meet(0).kind,'parry',`${id} ${i}`); skills.step(); }
     assert.deepEqual(skills.meet(0),{kind:'guard',factor});
-    assert.deepEqual([69,-69,71,180].map(a => skills.meet(a).kind),['guard','guard','hit','hit']);
+    assert.deepEqual([109,-109,111,180].map(a => skills.meet(a).kind),['guard','guard','hit','hit']);
     // Let go: it comes down, and the second until the next one counts from there.
     skills.release();
     assert.ok(skills.step());
     assert.equal(skills.meet(0).kind,'hit');
     assert.match(skills.ask(R),/冷卻/);
-    run(skills,60-skillRules.wait);
+    run(skills,skillRules.cooldown[R]-skillRules.wait);
     assert.equal(skills.ask(R),'');
     assert.ok(!skills.raise());
     run(skills,skillRules.wait);

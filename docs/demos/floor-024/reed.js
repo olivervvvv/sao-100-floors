@@ -4,6 +4,7 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, terrain, shore, pool, reeds, litter, pieces, arms, boat, lanterns, tracks, pebbles, field } from './reed-ground.js';
 import { markThin, seeThrough } from './see-through.js';
+import { leafPaint } from './shade-lift.js';
 
 const moonlit = new T.Color(), load = 400, release = 450, centre = {x:-16,z:-1461}, grid = .5;
 // Metres at which a group of reed changes to its middle and its far model.
@@ -206,6 +207,7 @@ function plantMaterial(source) {
       diffuseColor.a=smoothstep(.12,.62,diffuseColor.a);`],
     // The card has no thickness: both sides take the light of the whole stand.
     ['#include <normal_fragment_begin>','vec3 normal=normalize(normalize(vNormal)+1.5*(viewMatrix*vec4(0.,1.,0.,0.)).xyz), nonPerturbedNormal=normal;'],
+    ['#include <map_fragment>','#include <map_fragment>\n'+leafPaint([.0356,.0319,.0168],1.4)],
     ['#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1))),diffuseColor.rgb,.90)*mix(vec3(.98,1.04,.80),vec3(.92,1.,.95),smoothstep(.15,.6,reedSun.y))*(1.-.22*reedWet);'],
     // Light trickles through the stems, so their shadow never turns black.
     ['#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin.replaceAll('? getShadow(','? .45+.55*getShadow(')],

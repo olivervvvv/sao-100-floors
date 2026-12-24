@@ -1,7 +1,9 @@
 """The walking townspeople (town-life.js): a full model walks the plaza and yields to the player, the instanced crowd is drawn near him, and the hour thins them out."""
 READY = "window.test24 && document.querySelector('output').dataset.ready"
 SHOWN = "() => test24.townLife.people.filter(p => p.model?.visible).length"
-CROWD = "() => [...test24.townLife.meshes.values()].reduce((n, m) => n + (m.visible ? m.count : 0), 0)"
+# Everyone picked to show round the player. Who stands outside the picture is not sent to the graphics card (DRAWN).
+CROWD = "() => test24.townLife.around()"
+DRAWN = "() => [...test24.townLife.meshes.values()].reduce((n, m) => n + (m.visible ? m.count : 0), 0)"
 KITS = "() => [...test24.townLife.meshes.values()].filter(m => m.visible).length"
 
 
@@ -50,6 +52,8 @@ def run(session):
         page.wait_for_function(f"({CROWD})() >= 8", timeout=120000)
         page.wait_for_timeout(2000)
         assert 8 <= page.evaluate(f"({CROWD})()") <= 10
+        assert page.evaluate(f"({DRAWN})() <= ({CROWD})()")
+        page.wait_for_function(f"({DRAWN})() >= 1", timeout=60000)
         assert page.evaluate(f"({KITS})()") <= 4  # four light kits only (stand-ins and _low bodies), never a walker's heavy body
         assert page.evaluate("test24.townLife.looks()") >= 8  # every one drawn wears a look of his own
         assert page.evaluate(f"({SHOWN})()") <= 1

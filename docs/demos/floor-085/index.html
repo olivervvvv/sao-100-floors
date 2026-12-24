@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
 <title>尼德拉特與清流石窟｜第 085 層 · 試玩 v0.3</title>
 <link rel="icon" href="data:,">
 <script type="importmap">{"imports":{"three":"../floor-041/three.module.min.js","three/addons/":"../floor-010/vendor/"}}</script>
@@ -127,6 +127,10 @@ body.touch :is(.btns,#mapview,#life,#shop,#journal) kbd{display:none}
 }
 /* 矮的直式手機開 ?hud=shared 時空位不夠，打 Boss 時連地名與等級也收起 */
 @media (max-width:640px) and (min-height:521px) and (max-height:700px){[data-hud=shared] body:has(#bossbar.on) header.hf{visibility:hidden}}
+/* 瀏海與圓角：視窗左右都讓出安全區；商販與生活技能的底色加深，後面的介面不會透出來干擾閱讀 */
+:is(#menu,#shop,#life,#dialog,#journal){max-width:calc(100vw - 2*max(8px,var(--sl,0px),var(--sr,0px)))}
+#mapview{padding-left:max(16px,var(--sl,0px));padding-right:max(16px,var(--sr,0px))}
+:is(#shop,#life).panel{background:rgba(14,30,40,.95)}
 /* 對話時收起搖桿、動作鍵與互動鍵 */
 body:has(#dialog.on) :is(#stick,#combat,#inspect){visibility:hidden}
 body:has(#menu[open])>:not(#stage):not(#menu){visibility:hidden}
@@ -186,7 +190,9 @@ html.gp-busy body>*:not(#stage):not(.gp-preview):not(.gp-flash){visibility:hidde
 <dialog id="menu" aria-label="選單"></dialog>
 <div id="loading">連線至第 85 層…</div>
 <script type="module">
+import { startPhone } from './phone.js';
 import { launchLinkStartLogin } from '../../shared/link-start-login.js';
+startPhone();
 const q = new URLSearchParams(location.search);
 if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
 if (!q.has('nologin') && location.hash !== '#map') {

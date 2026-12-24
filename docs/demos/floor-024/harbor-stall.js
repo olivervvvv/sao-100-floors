@@ -83,8 +83,8 @@ export function dressStall(T, scene) {
   // Floats along the bottom of the net.
   const float = new T.SphereGeometry(.045,6,4), cork = new T.MeshStandardMaterial({color:0xd98a3a,roughness:.85});
   for (const dz of [-.18,0,.18]) { const f = new T.Mesh(float,cork); f.position.set(netPost[0]+.2,1.68,netPost[1]+.02+dz); group.add(f); }
-  // Morning light of the harbour, local only: a warm soft pool on the boards in front of the stall. Additive; the global
-  // light and the water stay as they are.
+  // Lamp light of the stall, local only: a warm soft pool on the boards in front of it, from dusk to dawn (`userData.light`). By day the sun
+  // lights the boards and only the strip on the counter, under the awning, stays. Additive; the global light and the water stay as they are.
   // The pool on the boards and the strip on the counter share one additive mesh; `color` carries each one's strength.
   const flat = [[new T.PlaneGeometry(9,6),[-427.5,.813,-.8],.55],[new T.PlaneGeometry(counter.width,.5),[counter.x,counter.y+.004,counter.z],.9]].map(([g,[x,y,z],k]) => {
     g.rotateX(-Math.PI/2).translate(x,y,z);
@@ -95,9 +95,10 @@ export function dressStall(T, scene) {
   for (const name of ['position','uv','color']) both.setAttribute(name,joined(name));
   const first = flat[0].attributes.position.count;
   both.setIndex([...flat[0].index.array,...[...flat[1].index.array].map(i => i+first)]);
-  const glow = new T.Mesh(both,new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,vertexColors:true,
+  const evening = {value:0};
+  const glow = new T.Mesh(both,new T.ShaderMaterial({uniforms:{evening},transparent:true,depthWrite:false,blending:T.AdditiveBlending,vertexColors:true,
     polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3,
-    vertexShader:'varying vec2 vUv;varying float vK;void main(){vUv=uv;vK=color.r;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    vertexShader:'varying vec2 vUv;varying float vK;uniform float evening;void main(){vUv=uv;vK=color.r*(position.y<1.?evening:1.);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader:'varying vec2 vUv;varying float vK;void main(){float a=1.-smoothstep(.15,1.,length((vUv-.5)*2.));gl_FragColor=vec4(vec3(.42,.27,.11)*a*vK,1.);}'}));
   glow.name = 'morning-pool';
   glow.frustumCulled = false;
@@ -113,6 +114,7 @@ export function dressStall(T, scene) {
   mergeFlat(T,group);
   // Small pieces under the awning cast no shadow of their own (it would cost a second draw each).
   group.traverse(o => { if (o.isMesh) { o.userData.flat = true; o.castShadow = false; } });
+  group.userData.light = amount => { evening.value = amount; };
   scene.add(group);
   return group;
 }

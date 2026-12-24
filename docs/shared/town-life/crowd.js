@@ -86,11 +86,13 @@ export async function bakeCrowdModel(gltf, {clip = 'Walk',frames = 12,neck = .84
 }
 
 // The crowd. `models` is {laptop:[{name,url,neck?}], phone:[...]} (phone a subset); `routes` are built with routeFrom and fit;
+// A model may name a lighter twin, `low` (same clip): members farther than `detail` metres wear it. `seen(x, y, z)` (optional, scene metres)
+// says whether a person standing there can be in the picture; who cannot is not drawn.
 // `load(url)` returns a glTF ({scene, animations}); `ground(x,z,last)` is the height to stand on (null keeps the last one).
 export function createTownCrowd({
   scene, routes, models, load, ground = () => 0, shown = () => true, look = () => null, quality = () => 'laptop',
   caps = {laptop:30,phone:10}, pool = 110, reach = {laptop:50,phone:32}, outfits = DEFAULT_OUTFITS, hair = DEFAULT_HAIR,
-  share = crowdShare, rng = Math.random, frames = 12, clip = 'Walk', shader = null, onError = e => console.warn(e), walk = {}
+  share = crowdShare, rng = Math.random, frames = 12, clip = 'Walk', shader = null, detail = 15, seen = () => true, onError = e => console.warn(e), walk = {}
 }) {
   const all = models.laptop, kinds = kindsFor([models.laptop.length,models.phone.length]);
   // `walk` passes options on to createCrowd (pairs, meander, vary, room). A body marked `kid` (or named child/kid) runs loops.
@@ -101,18 +103,19 @@ export function createTownCrowd({
   const meshes = new Map(), asked = new Set(), spot = new THREE.Object3D();
   let drawn = [];
 
-  async function make(entry) {
-    asked.add(entry.name);
+  const twin = name => name+'~low';
+  async function make(entry, name = entry.name, url = entry.url) {
+    asked.add(name);
     try {
-      const kit = await bakeCrowdModel(await load(entry.url),{clip,frames,neck:entry.neck ?? .845,shader});
+      const kit = await bakeCrowdModel(await load(url),{clip,frames,neck:entry.neck ?? .845,shader});
       const mesh = new THREE.InstancedMesh(kit.geometry,kit.material,caps.laptop);
       mesh.frustumCulled = false; mesh.castShadow = false; mesh.count = 0; mesh.visible = false;
       mesh.geometry.setAttribute('cycle',new THREE.InstancedBufferAttribute(new Float32Array(caps.laptop),1));
       for (const key of ['clothLight','clothDark','hairTint']) mesh.geometry.setAttribute(key,new THREE.InstancedBufferAttribute(new Float32Array(caps.laptop*3),3));
       scene.add(mesh);
-      meshes.set(entry.name,mesh);
+      meshes.set(name,mesh);
     } catch (e) {
-      asked.delete(entry.name);
+      asked.delete(name);
       onError(e);
     }
   }
@@ -124,7 +127,7 @@ export function createTownCrowd({
     for (const m of crowd.members) m.kid = young(list[m.kind % list.length]);
     me.x = player.x; me.y = -player.z;
     crowd.update(dt,hours,me,others);
-    for (const e of all) if (!names.includes(e.name)) { const m = meshes.get(e.name); if (m) { m.count = 0; m.visible = false; } }
+    for (const e of all) if (!names.includes(e.name)) for (const key of [e.name,twin(e.name)]) { const m = meshes.get(key); if (m) { m.count = 0; m.visible = false; } }
     const bins = names.map(() => []), near = [];
     drawn = [];
     let moved = 0;
@@ -142,24 +145,37 @@ export function createTownCrowd({
     list.forEach((entry,k) => {
       const mesh = meshes.get(entry.name);
       if (!mesh) { if (!asked.has(entry.name)) make(entry); return; }
-      const {cycle,clothLight,clothDark,hairTint} = mesh.geometry.attributes;
-      bins[k].forEach(([d,m],i) => {
-        const y = ground(m.x,-m.y,m.h) ?? m.h ?? 0;
+      const low = entry.low && meshes.get(twin(entry.name));
+      if (entry.low && !low && !asked.has(twin(entry.name))) make(entry,twin(entry.name),entry.low);
+      const close = [], away = [];
+      for (const one of bins[k]) {
+        const [d,m] = one, y = ground(m.x,-m.y,m.h) ?? m.h ?? 0;
         m.h = y;
-        const edge = Math.min(1,(far-d)/6);
-        spot.position.set(m.x,y,-m.y);
-        spot.rotation.set(0,m.yaw,0);
-        spot.scale.set(1,.94+m.tint%.1*1.2,1).multiplyScalar(Math.max(.001,m.fade*edge));
-        spot.updateMatrix();
-        mesh.setMatrixAt(i,spot.matrix);
-        cycle.setX(i,m.cycle);
+        // Two metres of slack, so nobody changes body back and forth on the line.
+        m.away = d > detail-(m.away ? 2 : 0);
         const l = crowdLook(m.index,names,{kinds,outfits:cloth.length,hairs:hairs.length});
-        clothLight.setXYZ(i,...cloth[l.outfit][0]); clothDark.setXYZ(i,...cloth[l.outfit][1]); hairTint.setXYZ(i,...hairs[l.hair]);
         drawn.push(`${entry.name}|${l.outfit}|${l.hair}`);
-      });
-      mesh.count = bins[k].length; mesh.visible = bins[k].length > 0 && shown();
-      mesh.instanceMatrix.needsUpdate = cycle.needsUpdate = clothLight.needsUpdate = clothDark.needsUpdate = hairTint.needsUpdate = true;
+        if (seen(m.x,y,-m.y)) (low && m.away ? away : close).push([d,m,l]);
+      }
+      fill(mesh,close,far);
+      if (low) fill(low,away,far);
     });
+  }
+
+  function fill(mesh, people, far) {
+    const {cycle,clothLight,clothDark,hairTint} = mesh.geometry.attributes;
+    people.forEach(([d,m,l],i) => {
+      const edge = Math.min(1,(far-d)/6);
+      spot.position.set(m.x,m.h,-m.y);
+      spot.rotation.set(0,m.yaw,0);
+      spot.scale.set(1,.94+m.tint%.1*1.2,1).multiplyScalar(Math.max(.001,m.fade*edge));
+      spot.updateMatrix();
+      mesh.setMatrixAt(i,spot.matrix);
+      cycle.setX(i,m.cycle);
+      clothLight.setXYZ(i,...cloth[l.outfit][0]); clothDark.setXYZ(i,...cloth[l.outfit][1]); hairTint.setXYZ(i,...hairs[l.hair]);
+    });
+    mesh.count = people.length; mesh.visible = people.length > 0 && shown();
+    mesh.instanceMatrix.needsUpdate = cycle.needsUpdate = clothLight.needsUpdate = clothDark.needsUpdate = hairTint.needsUpdate = true;
   }
 
   function dispose() {
@@ -171,5 +187,6 @@ export function createTownCrowd({
     meshes.clear();
   }
 
-  return {crowd,meshes,kinds,update,dispose,looks:() => new Set(drawn).size};
+  // `around` counts everyone picked to show near the player, `looks` their different looks; the meshes hold only those `seen` lets through.
+  return {crowd,meshes,kinds,update,dispose,around:() => drawn.length,looks:() => new Set(drawn).size};
 }

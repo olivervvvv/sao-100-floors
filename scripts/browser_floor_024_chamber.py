@@ -18,7 +18,7 @@ COST = """async () => {
   return [whole[1]-bare[1],whole[2]-bare[2]];
 }"""
 # Map x, y, height and yaw: from the hall door, the south walkway, each platform, and the travel stone.
-VIEWS = [(0, 2961, 6.8, -1.57), (0, 2978, 5.2, -1.57), (24, 2990, 6.8, 0), (-24, 2990, 6.8, 3.14), (0, 3020, 6.8, 1.57), (-12.6, 2941, 5.2, -2.16)]
+VIEWS = [(0, 2961, 6.8, -1.57), (0, 2978, 5.2, -1.57), (24, 2990, 6.8, 0), (-24, 2990, 6.8, 3.14), (0, 3020, 6.8, 1.57), (-12.6, 2941, 5.2, -2.16), (-3.5, 2938, 5.2, -1.64)]
 
 
 def place(page, x, y, level):
@@ -30,7 +30,7 @@ def count(page):
 
 
 def visit(page):
-    place(page, -12.6, 2941, 5.2)
+    place(page, -3.5, 2938, 5.2)
     page.wait_for_function(HERE, timeout=90000)
     page.wait_for_timeout(700)
 
@@ -39,6 +39,19 @@ def leave(page):
     page.evaluate("test24.teleport(0,-2500)")
     page.wait_for_function("!" + HERE, timeout=20000)
     page.wait_for_timeout(700)
+
+
+def settled(page):
+    """Counts once nothing has been loaded or let go for three seconds: the guardian comes and goes a little after its room."""
+    last, still = None, 0
+    for _ in range(60):
+        now = count(page)
+        still = still+1 if now == last else 0
+        if still >= 6:
+            return now
+        last = now
+        page.wait_for_timeout(500)
+    raise AssertionError(f"counts never settled, last {last}")
 
 
 def costs(page, most, name):
@@ -69,11 +82,14 @@ def run(opened):
         page.wait_for_function("!" + HERE, timeout=20000)
         visit(page)
         leave(page)
-        twice = count(page)
+        twice = settled(page)
         visit(page)
         leave(page)
-        assert count(page) == twice, (twice, count(page))
-        print(f"  geometries and textures after two visits {twice}, after three {count(page)}, {len(asked)} requests")
+        thrice = settled(page)
+        visit(page)
+        leave(page)
+        assert thrice == twice == settled(page), (twice, thrice, count(page))
+        print(f"  geometries and textures after two, three and four visits {twice}, {len(asked)} requests")
         # On foot from the hall up the steps, through the door, over the platform and down to the floor, and back.
         place(page, 0, 2930, 5.2)
         page.wait_for_function(HERE, timeout=90000)

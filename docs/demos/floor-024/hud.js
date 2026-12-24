@@ -80,8 +80,8 @@ function controls(canvas, send, reset) {
     }
   });
   addEventListener('mousemove', e => {
-    if (attacking) intent.move(e.clientX,e.clientY);
-    if (dodging) aside.move(e.clientX,e.clientY);
+    if (attacking) intent.move(e.clientX,e.clientY,e.timeStamp);
+    if (dodging) aside.move(e.clientX,e.clientY,e.timeStamp);
   });
   addEventListener('mouseup', e => {
     if (e.button === 0 && attacking) {
@@ -455,7 +455,7 @@ function menuPage(dialog, send, hosts, hold) {
     for (const h of heroes) {
       const card = make('div','',{className:'mgear-hero ac-line'});
       card.dataset.hero = h.id;
-      card.append(make('h3',h.name+'　STR '+h.strength+(h.agility ? '　AGI '+h.agility : '')),make('p','攻擊 '+h.attack+'%　防禦 '+h.defense+'　負重 '+h.load+' / '+h.capacity+' kg'+(h.heavy ? '（過重：閃避變短）' : ''),{className:'gload'}));
+      card.append(make('h3',h.name+'　STR '+h.strength+(h.agility ? '　AGI '+h.agility : '')),make('p','攻擊 '+h.attack+'%　防禦 '+h.defense+'　負重 '+h.load+' / '+h.capacity+' kg'+(h.heavy ? '（過重：翻滾變短）' : ''),{className:'gload'}));
       for (const s of h.slots) {
         const row = make('div','',{className:'mgear-slot'});
         row.dataset.slot = s.slot;
@@ -842,7 +842,7 @@ export function createPages(canvas, drop) {
       text('#summary',[state.objective,state.warning].filter(Boolean).join('\n'));
       text('#heroMessage',state.message);
       text('output',[state.ready && 'WASD、↑ ↓ 或搖桿行走 · 按住左 Shift 或搖桿推到底跑步 · 拖曳或 ← → 轉向 · 1、2 切換主角 · M 地圖 · C 技能書 · H 說明',
-        state.combat?.ready && '左鍵攻擊 · Q 突進 · E 劍技 · 按住 R 格擋 · T 大招 · 左 Shift 或右鍵短按閃避',state.status].filter(Boolean).join('\n'));
+        state.combat?.ready && '左鍵攻擊 · Q 突進 · E 劍技 · 按住 R 格擋 · T 大招 · 左 Shift 或右鍵短按翻滾',state.status].filter(Boolean).join('\n'));
       if (state.ready && !state.status) find('output').dataset.ready = 'true';
       strikes(state.combat);
       foes(state.combat?.foes);

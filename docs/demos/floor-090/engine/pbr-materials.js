@@ -14,6 +14,7 @@
  */
 
 import * as THREE from 'three';
+import { injectWarmFieldIntoStandardMaterial } from './world-warm-field.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { PALETTE } from '../config/world-data.js';
 
@@ -234,6 +235,7 @@ export function injectWorldFrostPbr(
          }`
       );
   };
+  injectWarmFieldIntoStandardMaterial(material, 'vF090WorldP', 'vF090WorldN');
   return material;
 }
 

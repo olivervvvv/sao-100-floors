@@ -71,7 +71,7 @@ const skills = [
   // Half a turn on the heel takes the blow aside.
   // After a parry the turn goes on into one free backhand cut (the floor owner's choice): 700, a single hit of a regular
   // skill (2.5 times her average hit and more), far below her burst.
-  {slot:'guard',id:'whirl_parry',name:'迴身撥',guard:true,factor:.4,parry:12,pace:.45,light:'purple',
+  {slot:'guard',id:'whirl_parry',name:'迴身撥',guard:true,factor:.4,parry:20,pace:.45,light:'purple',
     counter:{id:'whirl_counter',name:'迴身反斬',light:'purple',damage:[700],stop:5,heavy:true,
       ...chain([[10,'R','L',6,{step:'right',go:.45,wide:.4,hips:[.06,-.18],keys:spin(-9,0)}]],10)}},
   // Five thrusts down, five across, and the eleventh where they cross: an upright cross, one bead lit by each.

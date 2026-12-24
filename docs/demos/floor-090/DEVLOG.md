@@ -142,6 +142,12 @@
 - **守層 Boss《凜冬時獄王・克羅諾斯巨像》`/blender-hard-surface-glb` v2.0 Gate 1 三件式雙路線藍圖定案**：
   - 跳出舊文字草稿限制，鎖定第 90 層核心視覺支柱（**齒輪 × 冬日 × 威猛 × 時間**），產出標準無鏡像空手 A-pose 正／右／背三視圖與獨立硬表面雙層背齒輪＋刻度鐘擺巨斧白底正交藍圖，並輸出 `specs/f090_boss_kronos_character_spec.json`、`specs/f090_boss_back_gear_halo_parts.json` 與 `specs/f090_boss_pendulum_greataxe_parts.json`。
 
+### 2026-12-22｜全鏈無損效能大止血、KTX2/Meshopt 顯存瘦身與雙軌硬體預算（v5.9）
+- **2.5D 防穿牆立體暖光場與 4 燈平滑吸附（`engine/world-warm-field.js`、`world/town-and-corridors.js`）**：於啟動時烘焙 `256×256`（`2×2` 張 `128×128` 高度切片，涵蓋離地 `0–48m` 並於 Slice-0 Alpha 內嵌真實地形海拔）四層防穿牆立體暖光場（`256 KiB` VRAM），搭配 `4` 盞永久 `visible=true` 黏著式「先淡出歸零 → 搬位 → 再淡入」近身真物理火光池、140–495m 單一 Draw Call 帶鍛鐵立柱遠景街燈 LOD、太陽陰影節流快取及四向 `64×64` `compileAsync` 實戰預熱，徹底根治首轉視角凍結與近距跳亮。
+- **178 件 `.glb` KTX2 + Meshopt 顯存瘦身（`-94%`）與 `KHR_texture_transform` 量化 UV 還原（`engine/glb-batch-spawner.js`、`world/ceiling-megaclock.js`）**：全城 `138` 件視覺 `.glb`（連同 `40` 件碰撞殼共 `178` 件）離線編譯為 `UASTC / ETC1S` 真 KTX2（`442/442` 張內嵌貼圖）＋ `EXT_meshopt_compression`（`0 Draco`、單檔 `≤ 2.83 MiB`、語義材質名 100% 保留），全城估算顯存由 `3,735.4 MiB` 壓減約 `94%` 至 `~223 MiB`；同步將貼近 500 KiB 紅線之獨立 `.webp` 壓入 `≤ 450 KiB` 安全區，並於載入期將 `gltfpack` 寫入之 `KHR_texture_transform` 整數量化縮放烘回 `Float32` UV，完整還原巨鐘齒輪與共用 2K 貼圖紋理比例。
+- **跨模組同幀無損合批、巨鐘 22 齒輪 `InstancedMesh` 與荒原 3D `_lod1` 補齊（`engine/glb-batch-spawner.js`、`world/ceiling-megaclock.js`、`world/outskirts-and-boss.js`）**：廢除舊 `3×2` 六扇區碎片改採單一緊湊緩衝區並實作同幀跨檔自動合批與逐實例真實視距剔除；將天頂巨鐘 22 顆旋轉巨齒輪、8 座聖堂巨柱與 4 座張力錨墩無損合批為 `InstancedMesh`；補齊荒原寒松既有 3D `_lod1` 雙級切換，並為建築補上極短距（`0.28–0.88m`）Bayer 近鏡消融消除貼屋簷斜切破面。
+- **獨顯 `'ultra'` 零損滿血優先 × 內顯運行時動態包容（`main.js`、`engine/atmosphere.js`）**：預設獨立顯卡走 `'ultra'` 滿血無限地平線、`2048` 太陽陰影、`1.35 / 1.55` DPR 與完整 `4× MSAA` 電影級後處理；僅當偵測到內顯或軟渲染且位於「自動」檔時於運行時動態切換 `'igpu_balanced'`、`1024` 陰影與低頻寬設定（切「精細」隨時一鍵解鎖滿血），同步還原無上限真實 FPS 顯示。
+
 ---
 
 ## 三、核心架構決策（ADR）
@@ -149,7 +155,7 @@
 - **ADR-01｜全面 2K WebP PBR ＋ 嚴禁 Draco 壓縮**：共用 `glb-rig-loader.js` 未掛載 `DRACOLoader`，全線 `.glb` 強制 `export_draco_mesh_compression_enable=False`，單檔上限 `2.90 MB`。
 - **ADR-02｜AI 轉 3D 防糊與 UV 焊接**：建築一樓採實心外牆＋凸雕盲拱避免深度空洞融化；減面前統一執行 `remove_doubles(dist=1e-5 * max_dim)` 保留 UV 完整性。
 - **ADR-03｜純幾何碰撞殼與雙 BVH**：大型地標與建築掛載獨立 `*_col.glb`（`≤ 24,000 tris`）；`terrain-collision.js` 拆出角色物理 `bvh` 與排除小道具之鏡頭白名單 `cameraBvh`。
-- **ADR-04｜動態真物理 `PointLight` 池（上限 12 盞）＋ Shader 近似 PBR 遠景高光**：以動態吸附池避免 `NUM_POINT_LIGHTS` 暴增拖垮 FPS，並搭配 `uTownAoMap.g` 與法線點積高光維持遠景一致質感。
+- **ADR-04｜動態真物理 `PointLight` 池（上限 12 盞）＋ Shader 近似 PBR 遠景高光**：以動態吸附池避免 `NUM_POINT_LIGHTS` 暴增拖垮 FPS，並搭配 `uTownAoMap.g` 與法線點積高光維持遠景一致質感。（v5.9 升級收斂為 4 盞永久 visible=true 先淡出歸零後搬位之黏滯 PointLight ＋ 256×256 四高度層 OBB 防穿牆立體暖光場 256 KiB VRAM，根除轉鏡重編譯與跳亮）
 - **ADR-05｜主倉共用包零複製與 Floor 090 獨立音場庫**：46 件冬日道具路由至 `docs/shared/winter-christmas-pack/`；音效自 `v5.7` 起改由 Floor 090 專屬 `audio/sfx/`（`224` 檔、`10.59 MB`、`manifest.json`）與 `engine/winter-audio.js` 本地載入，零觸碰 `docs/demos/floor-001/`。
 - **ADR-06｜3D 立體花窗＋遠景 `_lod.glb` 色溫統一管線**：已升級 3D 花窗之主建築排除於貼圖像素自發光遮罩 `autoWindowEmissive` 外；遠景 `_lod.glb` 則統一改寫為深紅琥珀至火焰橙漸層，消除貼圖雜訊與遠近色溫斷層。
 
@@ -185,11 +191,12 @@
 
 ---
 
-## 五、驗證與 PR 前檢查狀態（嚴格維持未 commit）
+## 五、驗證與實機效能稽核紀錄（v5.9）
 
-- **JS 語法**：`main.js`、`engine/winter-audio.js`、`engine/bgm-player.js`、`engine/glb-batch-spawner.js`、`engine/terrain-collision.js`、`world/town-and-corridors.js`、`world/town-cozy-dressing.js`、`world/hero-south-overlook.js`、`world/outskirts-and-boss.js`、`world/ceiling-megaclock.js`、`world/lower-89-abyss.js` 均通過 `node --check`。
+- **JS 語法**：`main.js`、`engine/winter-audio.js`、`engine/bgm-player.js`、`engine/glb-batch-spawner.js`、`engine/terrain-collision.js`、`world/town-and-corridors.js`、`world/town-cozy-dressing.js`、`world/hero-south-overlook.js`、`world/outskirts-and-boss.js`、`world/ceiling-megaclock.js`、`world/lower-89-abyss.js`、`engine/world-warm-field.js`、`engine/atmosphere.js` 均通過 `node --check`。
 - **倉儲自動化校驗**：`validate_floors.py`、`validate_demos.py`（v5.7 複驗 PASS）、`validate_integration.py`、`audit_pr_glbs.py`（確認 `TOTAL_GLB=178 / DRACO_COUNT=0 / OVERSIZE_GT_2.90MB=0 / FOUR_K_FILES=0`）與 `audit_refs_and_orphans.py`（`MISSING_REFS=0 / DUPES=0`）。
 - **實機渲染、效能與音訊稽核**：
+  - v5.9 全鏈優化實測（獨立顯卡 `'ultra'` 100% 零減面滿血檔）：`0 Console Errors / 0 HTTP >= 400`；出生點由優化前 `114 FPS` 直升並穩鎖 **`165 FPS`（165Hz 滿幀）**，全城估算 GPU 貼圖顯存由 `3,735.4 MiB` 壓降至 **`~223 MiB`（`-94%`）**，天頂 22 顆巨齒輪 `KHR_texture_transform` 量化 UV 與 `2K` 星軌雕花 100% 無損還原，高空鳥瞰與近鏡屋簷消融全部零破面。
   - 視覺（v5.6 4 張同機位對照，另 v3.1 熱修復已部署通過語法檢查、依指示免重拍）：`0 Console Errors / 0 HTTP ≥ 400`；出生點 **`FPS: 114 / Draw Calls: 804 / Tris: 11,506.0k / BVH: 1,190.5k tris`**；觀景台外緣 **`FPS: 165 / Draw Calls: 88`**；第 89 層近檢 **`FPS: 161 / Draw Calls: 112`**；高空斜俯視 **`FPS: 110 / Draw Calls: 644`**。
   - 音訊（v5.7 總台核對雜湊與資源＋無頭 Edge CDP 報告）：`engine/winter-audio.js`（`58,181 B`, SHA-256 `846FC750...4B6D`）、`manifest.json`（`17,008 B`, `60` 池 / `224` `.ogg` / `10.59 MB`）全數相符，`main.js`（`28,216 B`）同時保留 `winterAudio` 與 `buildLower89StarlightAbyss` 掛接；CDP 實測 `0 Console Errors / 0 Page Errors / 0 HTTP ≥ 400`、`manifest.json` 與 `33` 個 `.ogg` 回傳 `HTTP 200`（`0` 請求停用池 `step_stone / step_ice / micro_snow_dog / foundry_anvil`）。
   - 紅線目錄：`docs/demos/floor-001/`、`docs/shared/winter-christmas-pack/` 維持零修改；`audio/bgm/` 本輪零觸碰；原始備份全數保留於倉外 `f090_tripo_studio_raw\`。

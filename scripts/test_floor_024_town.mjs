@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createCity } from '../docs/demos/floor-024/city-map.js';
+import { createCity, deckHeight, inside } from '../docs/demos/floor-024/city-map.js';
+import { underfoot } from '../docs/demos/floor-024/walk.js';
 import { createLand } from '../docs/demos/floor-024/land.js';
 import { mapData } from '../docs/demos/floor-024/map-state.js';
 import { folk, shown } from '../docs/demos/floor-024/folk-places.js';
@@ -31,6 +32,59 @@ test('every walking route follows streets that exist and stays on free ground', 
     }
   }
   assert.throws(() => routeFrom(town,{streets:['no-such-street']}));
+});
+
+// What carries a person at a point: the island, stair or bridge deck there and its height, or null over open water. Worked out here
+// from city.json alone, so it does not lean on the code it checks.
+function carrier(x, y) {
+  for (const b of city.bridges) {
+    const dx = x-b.path[0][0], dy = y-b.path[0][1], s = dx*b.ux+dy*b.uy;
+    if (s >= 0 && s <= b.length && Math.abs(dy*b.ux-dx*b.uy) <= b.width/2) return {on:b.id,height:deckHeight(b,s)};
+  }
+  for (const b of city.stairs) {
+    const dx = x-b.bottom[0], dy = y-b.bottom[1], s = dx*b.ux+dy*b.uy;
+    if (s >= 0 && s <= b.length && Math.abs(dy*b.ux-dx*b.uy) <= b.width/2) return {on:b.id,height:b.levels[0]+(b.levels[1]-b.levels[0])*s/b.length};
+  }
+  const isles = town.islands.filter(i => inside([x,y],i.polygon));
+  if (isles.length) return {on:'island',height:Math.max(...isles.map(i => i.level))};
+  return land.on(x,y) ? {on:'road',height:.8} : null; // the first metres outside the gates
+}
+
+test('no townsperson is ever over the water: every point of every route is on an island or on a bridge at the height of its deck', () => {
+  const ground = underfoot({city,land}), decks = new Set();
+  let highest = 0;
+  for (const spec of [...walkers.map(w => w.route),...crowdRoutes]) {
+    const route = routeFrom(town,spec);
+    fit(route,free);
+    for (let s=0;s<=route.length;s+=.25) for (const o of [-route.limit,0,route.limit]) {
+      const p = sample(route,s), x = p.x-p.ty*o, y = p.y+p.tx*o, under = carrier(x,y), name = `${route.id} at ${s}, ${o} aside`;
+      assert.ok(under,name+' is over open water');
+      const h = ground(x,-y);
+      assert.ok(h !== null && Math.abs(h-under.height) < 1e-6,`${name}: ${h} instead of ${under.height} on ${under.on}`);
+      if (under.on.startsWith('bridge')) { decks.add(under.on); highest = Math.max(highest,h); }
+    }
+  }
+  assert.ok(decks.has('bridge-north-arch') && highest > 2,`${[...decks]} ${highest}`);
+  for (const {file,center:[x,y]} of folk) {
+    if (land.stand(x,y,.8) === null) assert.equal(carrier(x,y)?.height,.8,file);
+  }
+});
+
+test('the crowd that is moved onto a bridge stands on its deck, whatever height it had before', () => {
+  const ground = underfoot({city,land}), routes = crowdRoutes.map(spec => routeFrom(town,spec));
+  for (const r of routes) fit(r,free);
+  const crowd = createCrowd(routes,crowdPool,{rng:seeded(5)});
+  let onDeck = 0;
+  for (let t=0;t<120;t+=.5) {
+    crowd.update(.5,12);
+    for (const m of crowd.members) {
+      if (t % 5 === 0) crowd.recycle(m,0,48,4,42);
+      const under = carrier(m.x,m.y), h = ground(m.x,-m.y);
+      assert.ok(under && Math.abs(h-under.height) < 1e-6,`${m.route.id} ${m.x}, ${m.y}: ${h}`);
+      if (h > 1.5) onDeck++;
+    }
+  }
+  assert.ok(onDeck > 100,`${onDeck}`);
 });
 
 test('the full models are the matron, the porter, the elder, the merchant and the fisher, and each file has the clips the walkers need', () => {

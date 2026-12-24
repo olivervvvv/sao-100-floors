@@ -52,7 +52,7 @@ test('her own loop, two leaps, two main skills, her guard and Mother\'s Rosario'
   assert.ok(find('sky_flip').starter);
   assert.deepEqual([find('swallow_turn').dash,lengthOf(find('swallow_turn')),lengthOf(find('violet_quartet')),lengthOf(find('sky_flip'))],[6,39,60,35]);
   const guard = find('whirl_parry');
-  assert.deepEqual([guard.factor,guard.parry,guard.pace],[.4,12,.45]);
+  assert.deepEqual([guard.factor,guard.parry,guard.pace],[.4,20,.45]);
   // The floor owner's choice: a parry turns on into one free cut.
   assert.deepEqual([guard.counter.id,guard.counter.hits.length],['whirl_counter',1]);
   assert.ok(lengthOf(guard.counter) <= 30 && guard.counter.recover <= 15);

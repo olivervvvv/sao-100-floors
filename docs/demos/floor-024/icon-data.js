@@ -3,7 +3,7 @@ import { table } from './drops-data.js';
 import { herbs, items as herbItems } from './herb-data.js';
 import { items as lifeItems, fish } from './life-data.js';
 
-// Herbs, herb potions and the recipe books; the pictures are stand-ins until concept-artist's drawings arrive under the same file names.
+// Herbs, herb potions and the recipe books; cut from the approved sheets icons_herbs.png and icons_tools.png.
 const herbIcons = Object.keys(herbItems);
 export const iconIds = ['bait','bun','claw','core','crystal-calm','crystal-heal','crystal-warp','fang','film','fin','fur','gel','gill','iron','link','lockpick','lure-fish','lure-meat','mane','nail','pearl','pin','plate',
   'potion-rich','potion','ratchet','saw','scale','shard','shell','silver','spine','unlocker','wood','wrench'];

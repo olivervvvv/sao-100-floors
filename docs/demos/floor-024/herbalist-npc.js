@@ -2,8 +2,8 @@ import * as T from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { getSmartGltfLoader } from '../floor-001/glb-rig-loader.js';
 import { lightPeople } from './people-light.js';
-import { joined } from './folk.js';
-import { lodFile } from './npcs.js';
+import { joined } from './joined.js';
+import { lighten, lodFile } from './npcs.js';
 import { needed, shaded } from './folk-places.js';
 import { herbalist } from './herb-data.js';
 
@@ -47,6 +47,7 @@ export function createHerbalist(scene, {height = () => .8, quality = () => 'lapt
     mixer.clipAction(clip).play();
     lightPeople(model);
     root.add(model);
+    lighten(body,lodFile(herbalist.keeper.file,quality()));
   }
   return {
     get model() { return model; },

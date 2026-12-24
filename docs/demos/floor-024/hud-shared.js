@@ -41,6 +41,9 @@ export async function createSharedHud(canvas, parts = load) {
   document.documentElement.dataset.hud = 'shared';
   document.querySelector('meta[name=viewport]').content = 'width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover';
   let target, fighting = false, storage = null;
+  // The menu button of the shared interface sends ui.back; ours, which opens the menu, is wired by createHud only.
+  const menuButton = document.querySelector('#openMenu');
+  if (menuButton) menuButton.onclick = () => target?.dispatch({id:'ui.menu'});
   try { storage = localStorage; } catch {}
   const words = translate(event => target?.dispatch(event) ?? 'rejected',() => fighting);
   const bridge = shared.createActionBridge({dispatch:words.dispatch,reset(reason) { words.reset(); target?.reset(reason); }});

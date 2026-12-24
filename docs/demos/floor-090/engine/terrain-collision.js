@@ -758,6 +758,10 @@ export function buildTerrainAndSlabGroup(roadPaintItems = []) {
   const mud2k = loadF090Pbr2kSuite('mud_2k');
   const stoneDetailNor2k = loadF090Tex2k('stone_detail_2k_nor.webp', { isColor: false });
   const townAoTexture = buildTownContactAoTexture(roadPaintItems);
+  const _terrainWarmGlowUniform = { value: 1.0 };
+  buildTerrainAndSlabGroup._setWarmScale = (v) => {
+    _terrainWarmGlowUniform.value = Math.max(0.10, v);
+  };
 
   const topMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -772,6 +776,7 @@ export function buildTerrainAndSlabGroup(roadPaintItems = []) {
     shader.uniforms.uRoadMap = { value: roadTexture };
     shader.uniforms.uTownRoadMap = { value: townRoadTexture };
     shader.uniforms.uTownAoMap = { value: townAoTexture };
+    shader.uniforms.uTerrainWarmScale = _terrainWarmGlowUniform;
     shader.uniforms.uCobbleDiff = { value: cobble2k.diff };
     shader.uniforms.uCobbleNor = { value: cobble2k.nor };
     shader.uniforms.uCobbleHra = { value: cobble2k.hra };
@@ -795,6 +800,7 @@ export function buildTerrainAndSlabGroup(roadPaintItems = []) {
       .replace(
         '#include <common>',
         `#include <common>
+         uniform float uTerrainWarmScale;
          varying vec3 vF090WorldPos;
          varying vec3 vF090WorldNrm;
          uniform sampler2D uRoadMap;
@@ -917,7 +923,7 @@ export function buildTerrainAndSlabGroup(roadPaintItems = []) {
          if (aoUv.x > 0.015 && aoUv.x < 0.985 && aoUv.y > 0.015 && aoUv.y < 0.985) {
            vec2 aoAndLamp = texture2D(uTownAoMap, aoUv).rg;
            f090BuildingAo = aoAndLamp.r;
-           f090WarmLamp = aoAndLamp.g;
+           f090WarmLamp = aoAndLamp.g * uTerrainWarmScale;
            // [Phase 3 薄冰倒影方向性] 透過寬跨距中心差分萃取平滑 uTownAoMap.g 梯度，避免雙燈中線鞍點出現折角亮線！
            if (f090WarmLamp > 0.008) {
              float gStep = 6.0 / 1024.0;

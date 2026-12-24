@@ -51,8 +51,8 @@
 | `town-night.json` | 帕納雷澤夜晚 | D Dorian，64 BPM；主旋律為柔和 sine 泛音，在共同音上保留與白天曲的銜接。 |
 | `field-explore.json` | 野外探索／蘆葦淺灘、霧隱群島、沉沒舊城 | E Dorian，72 BPM；濾波 sine 木管色彩主旋律配空心 pad。 |
 | `field-combat.json` | 一般野外戰鬥「蘆岸破陣」 | D 小調，156 BPM、24 小節；i–VI–III–VII 主歌與 VI–VII–III 大調上揚副歌，鋸齒弦樂十六分頑固音型、雙層銅管號角主題、太鼓＋小鼓，第 16 小節小鼓漸強滾奏進副歌。 |
-| `boss-phase-1.json` | 撞鐘背甲第一階段「閘前對峙」 | C# Phrygian dominant，108 BPM、7/8（2+2+3）；十六分弦樂頑固音型、雙層銅管號角動機、合唱墊、鐘聲標拍、太鼓＋小鼓，第 12 小節滾奏進高潮。 |
-| `boss-phase-2.json` | 撞鐘背甲第二階段「決堤」 | C# Phrygian dominant，144 BPM、7/8；第一階段號角動機加倍節奏、副歌提高八度，合唱墊全程、太鼓與小鼓加密，保留同拍轉場。 |
+| `boss-phase-1.json` | 撞鐘背甲第一階段「水閘之錘」 | C# Phrygian dominant，120 BPM、7/8（2+2+3），前奏 2＋循環 40 小節；弦樂十六分音符像水閘機械，法國號奏「鐘聲五度再上半音」的錘主題，閘門開啟時由小提琴與小號奏寬闊的洩洪主題。以錄製檔播放。 |
+| `boss-phase-2.json` | 撞鐘背甲第二階段「決堤」 | 同調同拍號，150 BPM，前奏 2＋循環 48 小節；錘主題兩小節壓成一小節，小號上高八度、鼓組加密；中段只剩鐘、合唱與低音銅管，再升高全音重現洩洪主題。以錄製檔播放。 |
 | `victory.json` | 戰鬥／任務勝利與主線結尾 | D 大調，96 BPM；三角波木琴主旋律完成港口二拍後的三拍終止。 |
 | `harbor.json` | 晨曦漁港 | A Mixolydian 五聲，72 BPM；三角波撥弦主旋律保留二聲木箱句的第三拍空格。 |
 | `duel.json` | 決鬥小島・岳的決鬥 | B Dorian，112 BPM；乾脆三角波對答是 5/4 的主旋律。 |
@@ -74,11 +74,40 @@
 | 主城白天 | 主城夜晚 | 3.0 秒，只在小節邊界替換 stem，先保留 D 共同音 | 同主音 D，白天 D 大調平滑轉 D Dorian |
 | 一般／任務場景 | 決鬥 | 1.0 秒，接受挑戰後抽除環境聲的 30% | 不要求同調；以無旋律 wood pulse 過門 |
 | 野外戰鬥／決鬥 | 勝利 | 0.15–0.3 秒短疊接，從下一拍直接進終止句 | 戰鬥 D 與勝利 D 可同調；決鬥 B 先停於 B 音 |
-| Boss 第一階段 | Boss 第二階段 | 0 秒節拍重置、於同一 7/8 拍位交叉半小節；先抽高頻 0.35 秒 | 同主調、同 7/8，C# 音核必須連續 |
+| Boss 第一階段 | Boss 第二階段 | Boss 開始變身時，等第一階段走完當前小節（最多 1.75 秒），在小節線直接進第二階段的 2 小節前奏；第一階段 0.3 秒內收掉 | 同主調、同 7/8，C# 音核連續 |
 | Boss 第二階段／任務結算 | 勝利 | 0.8 秒，先終止水流噪音，於 2 秒後進 D 大調 | C#→D 轉移後可用半音上行銜接 |
 | 任一底層曲 | 雨天 | 3.0 秒疊入、4.0 秒疊出；切勿重啟底層曲 | 雨層為 D Dorian 疊加，與 D 調曲最自然 |
 | 任一戰鬥 | 失敗 | 0.4 秒抽掉戰鬥高頻，播放 6 小節後 1.2 秒靜音 | 不同調硬切，失敗短句由 D Dorian 下行收束 |
 | 漁港／野外探索 | 霧隱群島 | 2.4 秒交叉淡化，霧散後保留浮標鈴尾韻；霧區內抽掉高頻湖水層 | A／E 共同音可銜接；E Dorian 與現有野外探索同調 |
+
+## 錄製檔（Boss 兩首）
+
+Boss 的兩首曲子不用瀏覽器的振盪器，改用真實樂器取樣離線算成 MP3。樂譜 JSON 仍是唯一的音符來源，多一個 `recording` 欄位：
+
+- `file`：`docs/demos/floor-024/music/` 內的檔名。
+- `gain`：遊戲內播放增益，依實測響度與其他戰鬥曲對齊。
+- `settle`：前奏後再走幾小節才是循環起點。檔案在循環終點之後多錄同樣的內容，兩端聲音一致，不受 MP3 編碼補零影響。
+
+播放由 `docs/demos/floor-024/tape.js` 負責：靠近閘室 150 公尺內才下載，離開 220 公尺後釋放；下載完成前由 `score.js` 以同一份樂譜即時合成代替。
+
+重建（需要 Python 的 numpy、scipy、numba 與含 libmp3lame 的 ffmpeg）：
+
+```powershell
+python floors/floor-024/music/orchestra/fetch.py <取樣資料夾>
+python floors/floor-024/music/orchestra/compose.py
+python floors/floor-024/music/orchestra/render.py <取樣資料夾> --ffmpeg <ffmpeg> --wav <輸出資料夾>
+```
+
+音符要改在 `orchestra/compose.py`，不要直接改兩份 JSON。
+
+### 取樣來源與授權
+
+| 來源 | 作者 | 用途 | 授權 |
+| --- | --- | --- | --- |
+| [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) | Versilian Studios（Sam Gossner、Simon Dalzell 錄音） | 小提琴、中提琴、大提琴、低音提琴、法國號、小號、長號、低音號、大型鼓 | CC0 1.0 |
+| [Versilian Community Sample Library](https://github.com/sgossner/VCSL) | Versilian Studios 與貢獻者 | 管鐘、鑼、鈸、大鼓、通鼓、小鼓、定音鼓、鐵砧、煞車鼓、海洋鼓 | CC0 1.0 |
+
+`orchestra/samples.json` 固定兩個來源的 commit，並列出每個檔案的 git 雜湊；取樣本身不放進本專案。合唱墊是中提琴與大提琴合奏取樣加上人聲共振濾波，不是真人合唱。閘室殘響由程式產生，未使用第三方脈衝響應。產出的樂曲沿用本專案內容授權 CC BY-SA 4.0。
 
 ## 檢查
 
@@ -101,8 +130,8 @@ node floors/floor-024/music/render.mjs
 | `harbor` | 約 -20 dBFS RMS | 7 kHz 低通、150 ms 回聲、木箱與提琴分散 |
 | `field-explore` | 約 -21 dBFS RMS | 6.5 kHz 低通、180 ms 濕岸空間感 |
 | `field-combat` | 約 -17 dBFS RMS | 將鋸齒主奏改三角波、5.2 kHz 低通、保持戰鬥可辨度 |
-| `boss-phase-1` | 約 -18 dBFS RMS | 5.8 kHz 低通、鐘板金屬尾端不尖銳 |
-| `boss-phase-2` | 約 -17 dBFS RMS | 壓力聲改三角波、5.4 kHz 低通，保留第二階段衝擊 |
+| `boss-phase-1` | 錄製檔 -17 LUFS | 3 kHz 附近略降，留給武器與預警音效；`mix` 只用於下載完成前的即時合成 |
+| `boss-phase-2` | 錄製檔 -17 LUFS，遊戲內比第一階段高 1.5 dB | 同上 |
 
 V2 前後預覽輸出至 `$F024_WORK_DIR/music-v2/after-<id>.wav` 與 `before-<id>.wav`。
 

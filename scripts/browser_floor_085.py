@@ -146,7 +146,8 @@ def phase3(page, out):
     if out:
         page.screenshot(path=str(out / "23-boss-sealed.png"))
     ev("(() => { const f = __f085.fight; f.bossResult(f.tri.damage(f.tri.hp, 'body')); })()")
-    page.wait_for_selector("#result.on", timeout=12000)
+    wait_game(page, 12, "!!document.querySelector('#result.on')")
+    assert page.locator("#result.on").count() == 1, "no result after the boss fell"
     assert ev("__f085.quest.flag('flag_f085_trihead_defeated') && __f085.boss.g.userData.gone")
     if out:
         page.screenshot(path=str(out / "24-boss-result.png"))

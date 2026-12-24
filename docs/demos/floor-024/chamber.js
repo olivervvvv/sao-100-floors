@@ -1,5 +1,5 @@
 // The lock chamber of the floor guardian in the scene: loads chamber.glb within 300 m and lets it go beyond 350 m, sets the
-// pieces after chamber-plan.js, draws the water at a height the fight can change, and lights the room the same at any hour.
+// pieces after chamber-plan.js, draws the water at a height the fight can change, and lights the room by the hour.
 // The bells hang in groups whose origin is the pivot of the yoke, the drift logs are meshes of their own, so that the fight
 // can swing and push them. The sleeping guardian only shows how big he is.
 import * as T from 'three';
@@ -9,12 +9,15 @@ import { depth, field, floor, waters, walls, sides, bells, logs, heap, torches, 
 import { markThin, seeThrough } from './see-through.js';
 
 const [cx,cy] = field.center, loadAt = 300, dropAt = 350;
-const warm = new T.Color(1,.6,.28), cool = new T.Color(.55,.66,.8);
+const warm = new T.Color(1,.6,.28), cool = new T.Color(.55,.66,.8), moon = new T.Color(.26,.36,.60);
+// The shafts of light by day and by moonlight: colour and strength.
+const beam = {day:new T.Color(0x9db3cc),night:new T.Color(0x6484c4),strong:.55,weak:.24};
 // Shafts of light from four high windows: where they leave the wall (u, v) and where they land on the floor.
 const shafts = [[[31.4,-16],[9,-19]],[[31.4,8],[8,5]],[[-31.4,0],[-9,-3]],[[-31.4,16],[-10,13]]];
 
-// One light for the whole room, the same by day and by night: a dim cool fill, four shafts of window light that land on
+// One light for the whole room: a dim cool fill, four shafts of window light that land on
 // the floor, warm pools round the torches, darker corners and roof, and a wet floor that mirrors torches and windows.
+// Fill, shafts and windows follow the sky from daylight to dim blue moonlight; the torches burn the same at any hour.
 // The bells take the same light on golden bronze with dark patina in the hollows.
 const noise = `
   float hash2(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
@@ -33,7 +36,7 @@ function roomMaterial(source, uniforms, bell = false) {
       varying vec3 vRoom; varying vec3 vUp;
       uniform vec3 uTorch[${torches.length}];
       uniform vec2 uSpots[${shafts.length}], uMiddle;
-      uniform float uWater, uTime, uFlicker, uFloor;
+      uniform float uWater, uTime, uFlicker, uFloor, uNight;
       uniform vec3 uCool, uWarm;
       ${noise}`)
       .replace('#include <color_fragment>',`
@@ -61,7 +64,7 @@ function roomMaterial(source, uniforms, bell = false) {
         float pool=0.;
         for (int i=0;i<${shafts.length};i++) { vec2 d=q-uSpots[i]; pool+=exp(-dot(d,d)/5.); }
         // The shafts land on the floor inside: nothing above the windows, so the outside of the roof stays unlit.
-        pool*=1.-smoothstep(uFloor+12.,uFloor+16.,vRoom.y);
+        pool*=(1.-smoothstep(uFloor+12.,uFloor+16.,vRoom.y))*mix(1.,.55,uNight);
         vec3 lit=diffuseColor.rgb*uCool*(.17+.12*(.5+.5*up.y)+1.3*pool*max(up.y,0.)+.3*upright*smoothstep(9.,17.,vRoom.y));
         vec3 shine=vec3(0.);
         // Wet floor: puddles in the low spots that mirror the torches and the high windows.
@@ -77,7 +80,7 @@ function roomMaterial(source, uniforms, bell = false) {
         float glance=pow(1.-max(dot(eye,up),0.),3.);
         // Puddles mirror the shafts' pools and the row of high windows round the walls.
         float panes=smoothstep(.3,.5,mirror.y)*smoothstep(.75,.55,mirror.y)*smoothstep(.2,.9,sin(atan(mirror.x,mirror.z)*22.));
-        shine+=vec3(.75,.85,1.)*wet*puddle*(1.6*pool+.9*panes*glance);
+        shine+=mix(vec3(.75,.85,1.),vec3(.16,.24,.42),uNight)*wet*puddle*(1.6*pool+.9*panes*glance);
         shine+=uCool*wet*(.06+.5*glance)*smoothstep(.15,.6,mirror.y)*(.5+pool);
         lit=lit*(1.-.35*floorish*puddle)+shine;
         lit*=1.-.5*smoothstep(16.,38.,length(q));
@@ -145,16 +148,18 @@ function flameSprite() {
 }
 
 // Window panes: lead and mullions in a dark frame, a pale blue-grey sky that is brightest at the top.
-function paneMaterial() {
+function paneMaterial(uniforms) {
   const material = new T.MeshBasicMaterial({color:0xffffff});
   material.onBeforeCompile = shader => {
+    shader.uniforms.uNight = uniforms.uNight;
     shader.vertexShader = shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vPane;')
       .replace('#include <begin_vertex>','#include <begin_vertex>\nvPane=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vPane;')
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vPane; uniform float uNight;')
       .replace('#include <color_fragment>',`#include <color_fragment>
         float across=fract((vPane.x+vPane.z)/.55), up=fract(vPane.y/.9);
         float lead=step(.07,across)*step(across,.93)*step(.06,up)*step(up,.94);
         vec3 sky=mix(vec3(.42,.5,.58),vec3(.92,.96,1.),smoothstep(9.5,19.,vPane.y));
+        sky=mix(sky,mix(vec3(.030,.050,.105),vec3(.105,.165,.31),smoothstep(9.5,19.,vPane.y)),uNight);
         diffuseColor.rgb=mix(vec3(.04,.05,.06),sky*1.15,lead);`);
   };
   material.customProgramCacheKey = () => 'chamber-panes';
@@ -236,7 +241,7 @@ function layout(simple) {
 export function createChamber(scene) {
   // The flames in the chamber's own frame; the shaders work in the world's.
   const flamesAt = torches.map(({at:[u,v],height,face}) => new T.Vector3(u+.5*Math.cos(face),height+.25,-(v+.5*Math.sin(face))));
-  const uniforms = {uWater:{value:waters[0]},uTime:{value:0},uFlicker:{value:1},uFloor:{value:floor},uCool:{value:cool},uWarm:{value:warm},
+  const uniforms = {uWater:{value:waters[0]},uTime:{value:0},uFlicker:{value:1},uFloor:{value:floor},uNight:{value:0},uCool:{value:cool.clone()},uWarm:{value:warm},
     uTorch:{value:flamesAt.map(p => p.clone().add(new T.Vector3(cx,0,-cy)))},uMiddle:{value:new T.Vector2(cx,-cy)},
     uSpots:{value:shafts.map(([,[u,v]]) => new T.Vector2(u,-v))}};
   // What the camera must not pass through, as in the sunken town.
@@ -267,7 +272,7 @@ export function createChamber(scene) {
     stone.name = 'Chamber stone';
     group.add(stone);
     // Sky behind the high windows.
-    const glow = new T.Mesh(kit.Glow.geometry,paneMaterial());
+    const glow = new T.Mesh(kit.Glow.geometry,paneMaterial(uniforms));
     const glows = layout(simple).filter(p => /^(Bay|PlainBay|WallLow)$/.test(p.piece)).map(p => p.matrix.clone().multiply(kit.Glow.matrixWorld));
     const windows = new T.InstancedMesh(glow.geometry,glow.material,glows.length);
     glows.forEach((m,i) => windows.setMatrixAt(i,m));
@@ -309,7 +314,7 @@ export function createChamber(scene) {
     sticks.name = 'Chamber debris';
     group.add(sticks);
     // Shafts of light from four high windows, crossed planes with drifting dust.
-    const shaft = new T.MeshBasicMaterial({color:0x9db3cc,map:dustSprite(),transparent:true,opacity:.55,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide});
+    const shaft = new T.MeshBasicMaterial({color:beam.day,map:dustSprite(),transparent:true,opacity:beam.strong,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide});
     const beams = [];
     for (const [[u0,v0],[u1,v1]] of shafts) {
       const top = new T.Vector3(u0,16,-v0), foot = new T.Vector3(u1,floor,-v1), along = foot.clone().sub(top), mid = top.clone().add(foot).multiplyScalar(.5);
@@ -322,7 +327,7 @@ export function createChamber(scene) {
     group.add(rays);
     const flames = new T.Points(new T.BufferGeometry().setFromPoints(flamesAt),new T.PointsMaterial({color:0xffb25a,size:.7,map:flameSprite(),transparent:true,blending:T.AdditiveBlending,depthWrite:false}));
     group.add(flames);
-    return {group,simple,kit,water,swing,drift,resources:[material,bronze,water.material,glow.material,flames.material,flames.material.map,shaft,shaft.map],sticks};
+    return {group,simple,kit,water,swing,drift,shaft,resources:[material,bronze,water.material,glow.material,flames.material,flames.material.map,shaft,shaft.map],sticks};
   }
   function drop() {
     scene.remove(room.group);
@@ -346,7 +351,10 @@ export function createChamber(scene) {
     depth: ({x,z}) => depth(x,-z,uniforms.uWater.value),
     // Height of the water: waters[0] in the first part of the fight, waters[1] in the second.
     set water(h) { uniforms.uWater.value = h; if (room) room.water.position.y = h; },
-    update(player, level, {time, camera}) {
+    // `night` runs from 0 by day to 1 in the dark.
+    update(player, level, {time, camera, night = 0}) {
+      uniforms.uNight.value = night;
+      uniforms.uCool.value.lerpColors(cool,moon,night);
       const inside = room && indoors(player);
       if (camera) {
         outside ??= camera.far;
@@ -358,7 +366,7 @@ export function createChamber(scene) {
       if (inside) {
         sun ??= scene.children.find(o => o.isDirectionalLight);
         sky ??= scene.children.find(o => o.isHemisphereLight);
-        sun.color.copy(cool);
+        sun.color.copy(uniforms.uCool.value);
         // From behind the hero as the camera sees him, so that a rim of cool light separates his dark coat from the floor.
         if (camera) fromWindows.subVectors(player,camera.position).setY(0).normalize().setY(1.1).normalize();
         sun.intensity = 2.4;
@@ -371,6 +379,8 @@ export function createChamber(scene) {
       phone = level !== 'laptop';
       if (!room && !loading && away < loadAt) prepare().catch(error => console.error('閘室載入失敗',error));
       if (!room) return;
+      room.shaft.color.lerpColors(beam.day,beam.night,night);
+      room.shaft.opacity = T.MathUtils.lerp(beam.strong,beam.weak,night);
       if (away > dropAt || room.simple !== phone) return drop();
       uniforms.uTime.value = time;
       uniforms.uFlicker.value = .9+.1*Math.sin(time*13.1)*Math.sin(time*7.3);

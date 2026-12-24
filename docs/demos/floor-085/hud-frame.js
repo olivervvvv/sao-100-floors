@@ -87,8 +87,6 @@ export function attachFrame(act, { fight, story, hud, state, hero, journal, bag,
     ui,
     /** 搖桿與鍵盤以外的移動量 [x, y] */
     vec() { let x = 0, y = 0; for (const [id, k] of held) { x += dirs[id][0] * k; y += dirs[id][1] * k; } return [x, y]; },
-    /** 搖桿推到底就跑（同第 24 層） */
-    running() { const [x, y] = this.vec(); return Math.hypot(x, y) > 0.95; },
     drop() { ui.drop(); held.clear(); },
     update(dt) {
       const pc = fight.pc, step = story.quest?.step;

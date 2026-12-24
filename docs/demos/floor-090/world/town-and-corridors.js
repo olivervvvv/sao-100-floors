@@ -16,6 +16,7 @@ import * as THREE from 'three';
 import { HERO_LANDMARK_SLOTS, TOWN_PLAZAS } from '../config/world-data.js';
 import { getGorgeFactor, getTerrainHeight } from '../engine/terrain-collision.js';
 import { spawnGlbClones, spawnGlbInstanced, spawnGlbLodInstanced } from '../engine/glb-batch-spawner.js';
+import { buildGroundedFarStreetLampLod } from '../engine/world-warm-field.js';
 import { buildTownCozyDressing } from './town-cozy-dressing.js';
 
 function createArchedBridgeGeometry(span, deckTopY, archRadius, width) {
@@ -1887,7 +1888,7 @@ export function buildTownAndCorridors(scene, slotRegistry) {
       sinkY: 0.62,
       frostStrength: v.frostStrength,
       envMapIntensity: 1.12,
-      lodDistance: 68.0,
+      lodDistance: 78.0,
       castShadow: false,
       receiveShadow: true,
       colliderUrl: colUrl
@@ -2750,6 +2751,7 @@ export function buildTownAndCorridors(scene, slotRegistry) {
   ));
   addSlimCylinderColliders(root, [...townSpruceSpots, ...townTallPineSpots], 0.45, 3.6, slotRegistry);
 
+  const allFarStreetLampSpots = [...streetLampSpots, ...industrialLampSpots];
   const refExternalOccupied = [];
   // =========================================================================
   // 9B-EXT. 3A 緊密成團微場景佈局（嚴守 1:1 尺度絕不放大、嚴格對齊圓弧切線、零散落孤件！）
@@ -3106,9 +3108,10 @@ export function buildTownAndCorridors(scene, slotRegistry) {
     ]) {
       for (const p of arr) refExternalOccupied.push({ x: p.x, z: p.z, r });
     }
-    // 將 9B-EXT 全部街燈、暖爐、火盆、攤棚與餐桌燭火推進 0 Draw Call 全城暖冬 Lightmap G 通道！
+    // 將 9B-EXT 全部街燈、暖爐、火盆、攤棚與餐桌燭火推進 0 Draw Call 全城暖冬 Lightmap G 通道，並納入遠景帶立柱街燈 LOD！
     for (const lp of [...refLampSingle, ...refLampBracket, ...refLampDouble]) {
       roadPaintData.push({ type: 'warm_lamp', x: lp.x, z: lp.z, r: 12.6, intensity: 0.78 });
+      allFarStreetLampSpots.push(lp);
     }
     for (const fp of [...refHearthStove, ...refBrazierSquare, ...refBrazierTripod, ...refBrazierStone]) {
       roadPaintData.push({ type: 'warm_lamp', x: fp.x, z: fp.z, r: 11.2, intensity: 0.94 });
@@ -3825,70 +3828,111 @@ export function buildTownAndCorridors(scene, slotRegistry) {
   // （已依層主審美定案徹底移除無立柱懸空跨街串燈 festoonSpans 與漂浮假橘紅光球點雲 f090_town_warm_lantern_halos，
   //   全城光影 100% 由帶真實 3D 燈柱的發光歐式街燈、建築暖窗、火盆暖爐與動態點光源池呈現！）
 
-  // 12 盞全域動態浴場級真物理琥珀暖光池（自動吸附玩家周邊最近的地標屋簷／火盆／路燈並帶低頻爐火呼吸微閃！）
-  const POINT_LIGHT_POOL_SIZE = 12;
+  // 掛載 140m-495m 單一 Draw Call 帶深色鍛鐵立柱遠景街燈 LOD（萬家燈火長亮不熄，0 漂浮假光點！）
+  buildGroundedFarStreetLampLod(root, allFarStreetLampSpots);
+
+  // [v3.1 硬性框架] 4 盞永久 visible=true 黏著式「先淡出歸零 -> 搬位 -> 再淡入」近身真物理火光池（0 跳亮、0 Shader 重編譯！）
+  const POINT_LIGHT_POOL_SIZE = 4;
   const pointLightPool = [];
   for (let i = 0; i < POINT_LIGHT_POOL_SIZE; i++) {
-    const pl = new THREE.PointLight(0xff8424, 0.0, 28.0, 1.48);
+    const pl = new THREE.PointLight(0xff8424, 0.0, 24.0, 1.58);
+    pl.visible = true; // 嚴禁切換 visible，鎖死 NUM_POINT_LIGHTS === 4
     pl.position.set(0, -100, 0);
-    pl.userData._baseIntensity = 0;
-    pl.userData._flickerAmp = 0.04;
-    pl.userData._phase = i * 1.93;
+    pl.userData._slot = {
+      anchor: null,
+      targetAnchor: null,
+      weight: 0.0,
+      phase: i * 1.93
+    };
     root.add(pl);
     pointLightPool.push(pl);
   }
   let lastLightCamX = 1e9;
   let lastLightCamZ = 1e9;
   let lastLightStrength = -1;
+  let lastPoolTime = 0;
 
   function updateDynamicPointLightPool(cameraPos, lanternStrength, elapsed) {
     if (!cameraPos || dynamicLightAnchors.length === 0) return;
+    const stepDt = Math.min(0.05, Math.max(0.001, lastPoolTime > 0 ? elapsed - lastPoolTime : 0.016));
+    lastPoolTime = elapsed;
+
     const dx = cameraPos.x - lastLightCamX;
     const dz = cameraPos.z - lastLightCamZ;
-    const needResort = dx * dx + dz * dz >= 16.0 || Math.abs(lanternStrength - lastLightStrength) >= 0.04;
+    const needResort = dx * dx + dz * dz >= 9.0 || Math.abs(lanternStrength - lastLightStrength) >= 0.04;
 
     if (needResort) {
       lastLightCamX = cameraPos.x;
       lastLightCamZ = cameraPos.z;
       lastLightStrength = lanternStrength;
 
-      const scored = dynamicLightAnchors.map((a) => {
-        const d2 = (a.x - cameraPos.x) ** 2 + (a.y - cameraPos.y) ** 2 + (a.z - cameraPos.z) ** 2;
-        return { a, d2, score: d2 - (a.priorityBoost || 0) };
-      });
-      scored.sort((u, v) => u.score - v.score);
+      const boundSet = new Set();
+      for (const pl of pointLightPool) {
+        const cur = pl.userData._slot.targetAnchor || pl.userData._slot.anchor;
+        if (cur) boundSet.add(cur);
+      }
 
-      const strengthScale = 0.36 + lanternStrength * 1.15;
-      for (let i = 0; i < POINT_LIGHT_POOL_SIZE; i++) {
-        const pl = pointLightPool[i];
-        const pick = scored[i];
-        if (!pick || pick.d2 > 180 * 180) {
-          pl.userData._baseIntensity = 0;
-          pl.intensity = 0;
-          continue;
+      const scored = [];
+      for (let idx = 0; idx < dynamicLightAnchors.length; idx++) {
+        const a = dynamicLightAnchors[idx];
+        const d2 = (a.x - cameraPos.x) ** 2 + (a.y - cameraPos.y) ** 2 + (a.z - cameraPos.z) ** 2;
+        if (d2 > 30.0 * 30.0) continue;
+        const stickyBonus = boundSet.has(a) ? 140.0 : 0.0;
+        scored.push({ a, d2, score: d2 - (a.priorityBoost || 0) * 0.65 - stickyBonus });
+      }
+      scored.sort((u, v) => u.score - v.score);
+      const desired = scored.slice(0, POINT_LIGHT_POOL_SIZE).map((s) => s.a);
+      const desiredSet = new Set(desired);
+
+      const kept = new Set();
+      for (const pl of pointLightPool) {
+        const st = pl.userData._slot;
+        if (st.anchor && desiredSet.has(st.anchor)) {
+          st.targetAnchor = st.anchor;
+          kept.add(st.anchor);
         }
-        pl.color.setHex(pick.a.color);
-        pl.position.set(pick.a.x, pick.a.y, pick.a.z);
-        pl.distance = pick.a.distance;
-        pl.decay = pick.a.decay;
-        pl.userData._baseIntensity = pick.a.intensity * strengthScale;
-        // 火盆與鍛爐（偏深橘紅或低高度）呼吸振幅 ±8%，屋簷／街燈柔和 ±3.5%
-        pl.userData._flickerAmp = pick.a.y < 14.0 && pick.a.distance <= 22.0 ? 0.08 : 0.035;
+      }
+      const incoming = desired.filter((a) => !kept.has(a));
+      let inIdx = 0;
+      for (const pl of pointLightPool) {
+        const st = pl.userData._slot;
+        if (st.anchor && desiredSet.has(st.anchor)) continue;
+        st.targetAnchor = inIdx < incoming.length ? incoming[inIdx++] : null;
       }
     }
 
-    // 零成本低頻雙正弦爐火呼吸微閃
+    const strengthScale = (0.32 + lanternStrength * 1.05) * 0.62;
     for (let i = 0; i < POINT_LIGHT_POOL_SIZE; i++) {
       const pl = pointLightPool[i];
-      const base = pl.userData._baseIntensity;
-      if (base <= 0.001) {
-        pl.intensity = 0;
+      const st = pl.userData._slot;
+
+      if (st.targetAnchor !== st.anchor) {
+        st.weight = Math.max(0.0, st.weight - stepDt * 3.6);
+        if (st.weight <= 0.01) {
+          st.anchor = st.targetAnchor;
+          st.weight = 0.0;
+          if (st.anchor) {
+            pl.color.setHex(st.anchor.color);
+            pl.position.set(st.anchor.x, st.anchor.y, st.anchor.z);
+            pl.distance = Math.min(26.0, st.anchor.distance || 22.0);
+            pl.decay = st.anchor.decay || 1.55;
+          }
+        }
+      } else if (st.anchor) {
+        st.weight = Math.min(1.0, st.weight + stepDt * 3.0);
+      }
+
+      if (!st.anchor || st.weight <= 0.001) {
+        pl.intensity = 0.0;
         continue;
       }
-      const ph = pl.userData._phase;
-      const amp = pl.userData._flickerAmp;
+      const dCam = Math.hypot(st.anchor.x - cameraPos.x, st.anchor.y - cameraPos.y, st.anchor.z - cameraPos.z);
+      const tFade = Math.min(1.0, Math.max(0.0, (dCam - 15.0) / 10.0));
+      const distEnv = 1.0 - tFade * tFade * (3.0 - 2.0 * tFade);
+      const amp = st.anchor.y < 14.0 && (st.anchor.distance || 22.0) <= 22.0 ? 0.07 : 0.03;
+      const ph = st.phase;
       const flicker = 1.0 + (Math.sin(elapsed * 3.1 + ph) * 0.65 + Math.sin(elapsed * 5.7 + ph * 1.7) * 0.35) * amp;
-      pl.intensity = base * flicker;
+      pl.intensity = (st.anchor.intensity || 12.0) * strengthScale * st.weight * distEnv * flicker;
     }
   }
 
@@ -3902,5 +3946,5 @@ export function buildTownAndCorridors(scene, slotRegistry) {
     }
   }
 
-  return { root, houseCount: hCount, roadPaintData, update };
+  return { root, houseCount: hCount, roadPaintData, dynamicLightAnchors, update };
 }

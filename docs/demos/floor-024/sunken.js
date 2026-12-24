@@ -5,6 +5,7 @@ import { getSmartGltfLoader } from '../floor-001/glb-rig-loader.js';
 import { lightBed, setBed } from './lake-bed.js';
 import { field, scenery, climbers, barriers, mirrors, bedArea, bedDepth, fromStreet, lanterns, pieces, random, slabs } from './sunken-plan.js';
 import { seeThrough } from './see-through.js';
+import { shadowIndex } from './fewer.js';
 
 const loadAt = 400, dropAt = 450;   // metres
 const detailed = 75;                // metres within which the two houses at the square get their full model
@@ -299,7 +300,7 @@ export function createSunken(scene) {
   let town = null, loading = null, phone = false;
 
   async function load() {
-    const simple = phone, model = (await getSmartGltfLoader().loadAsync('./sunken.glb')).scene, kit = {};
+    const simple = phone, model = (await getSmartGltfLoader().loadAsync(simple ? './sunken_low.glb' : './sunken.glb')).scene, kit = {};
     model.traverse(o => {
       if (!o.isMesh) return;
       o.updateMatrix();
@@ -330,7 +331,10 @@ export function createSunken(scene) {
     const small = new Set(['Knot','Brace','Slabs']), upright = new Set(['Post','Rope','Pile']), heaps = ['Rubble0','Rubble1','Bell'];
     slabs.forEach((slab,i) => { kit['Slab'+i] = slabPiece(slab); });
     for (const name of heaps) kit[name+'-hull'] = wrapped(kit[name]);
-    const hulls = simple ? [] : [{piece:'Tower-far',at:[cx,cy,0],turn:0},...same,...fixed.filter(o => heaps.includes(o.piece)).map(o => ({...o,piece:o.piece+'-hull'}))];
+    // The tower throws its shadow by joined points a quarter of a metre apart.
+    const {position,index,matrix} = kit['Tower-far'];
+    if (!simple) kit['Tower-hull'] = plainPiece(position,shadowIndex(T,{attributes:{position},index},.25/matrix.getMaxScaleOnAxis()),matrix);
+    const hulls = simple ? [] : [{piece:'Tower-hull',at:[cx,cy,0],turn:0},...same,...fixed.filter(o => heaps.includes(o.piece)).map(o => ({...o,piece:o.piece+'-hull'}))];
     const decks = simple ? [] : slabs.map((slab,i) => ({piece:'Slab'+i,at:[0,0,0],turn:0,middle:slab.ring.reduce(([x,y],p) => [x+p[0]/slab.ring.length,y+p[1]/slab.ring.length],[0,0])}));
     for (let q=0;q<4;q++) {
       const here = items => items.filter(({at,middle:[x,y] = at}) => Number(x > cx+3)+2*Number(y > cy-5) === q);

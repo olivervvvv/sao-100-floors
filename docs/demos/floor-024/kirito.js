@@ -1,5 +1,6 @@
 // The new Kirito: heroes.js loads him as the floor's Kirito. His moves, reach and numbers stay those of
 // combat-data.js; this file holds the measures of the new figure and may be read without a browser.
+import { loadHero } from './hero-shade.js';
 import { clearFace, warmSkin } from './yuuki.js';
 import { paintExpression } from '../../shared/avatar/expression.js';
 
@@ -25,13 +26,36 @@ export function refit(gaits) { gaits.kirito = {...gaits.kirito,leg,sole}; }
 // Where his fringe begins, and how bright his skin is against the light of the game. See yuuki.js.
 export const chin = 1.450, lift = [1.45,1.22,1.20];
 
+// The coat always hides the seat of his trousers, but lies so close that the seat came through the cloth
+// at every stride. The hidden part sits a little deeper; the coat itself stays as it is. In a roll he still lies on the
+// body as it was built, which poses.js finds in geometry.userData.built.
+export const seat = {from:.70,full:.80,ease:.93,to:.98,behind:.02,deep:.025};
+function tuckSeat(T,{geometry,skeleton}) {
+  const {position:p,skinIndex,skinWeight} = geometry.attributes, up = T.MathUtils.smoothstep;
+  geometry.userData.built ??= p.clone();
+  const cloth = skeleton.bones.map(b => /^(Back|Side|Front)/.test(b.name));
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i), z = p.getZ(i);
+    if (z > -seat.behind || y < seat.from || y > seat.to) continue;
+    let coat = 0, hip = 0;
+    for (let k = 0; k < 4; k++) {
+      const b = skinIndex.getComponent(i,k), w = skinWeight.getComponent(i,k);
+      if (cloth[b]) coat += w; else if (/^(Pelvis|Thigh)/.test(skeleton.bones[b].name)) hip += w;
+    }
+    if (coat || hip < .5) continue;
+    p.setZ(i,z+seat.deep*up(y,seat.from,seat.full)*(1-up(y,seat.ease,seat.to))*up(-z,seat.behind,.07));
+  }
+  p.needsUpdate = true;
+}
+
 export async function loadKirito() {
   const T = await import('three'), {getSmartGltfLoader} = await import('../floor-001/glb-rig-loader.js');
   const small = matchMedia('(pointer: coarse)').matches;
-  const {scene:model} = await getSmartGltfLoader().loadAsync(small ? './hero_kirito_low.glb' : './hero_kirito.glb'), group = new T.Group();
+  const model = await loadHero(T,file => getSmartGltfLoader().loadAsync(file),'kirito',small), group = new T.Group();
   let face;
   model.traverse(n => { if (n.isSkinnedMesh) { n.frustumCulled = false; n.customDepthMaterial = clearFace(T,chin); face = n; } });
   group.add(model);
+  tuckSeat(T,face);
   const {Blink} = face.morphTargetDictionary;
   let blink = 2;
   return {

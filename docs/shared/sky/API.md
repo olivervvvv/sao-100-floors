@@ -67,6 +67,7 @@ new AincradSky({ renderer, scene, camera, preset,
   refraction = true,         // 大氣折射（見 setRefraction）
   planets = true,            // 行星（見 setPlanets）
   sleigh = true,             // 12/24～12/26 的聖誕雪橇（見 setSleigh）
+  fireworks = true,          // 1/1 00:00～00:10 的跨年煙火（見 setFireworks）
   progressive = true })      // 漸進載入：先畫簡化的天空，shader 在背景編譯（見 precompile）
 ```
 
@@ -83,7 +84,7 @@ new AincradSky({ renderer, scene, camera, preset,
 | `setStarMode(mode)` | `'aincrad'` 或 `'earth'`。 |
 | `setNorth(deg)` | 這一層的真北在哪：0 = −Z（共用慣例）、90 = +X、180 = +Z。日月星、風、樓層光照一起轉。旋轉 `sky.group` 沒有用。 |
 | `setTwinkle(x)` | 星星閃爍強度 0～1（玩家設定）。 |
-| `setReduceFlicker(on)` | 減少閃爍（玩家設定，優先於 `setTwinkle`）：關掉星星的亮度與色彩閃爍，放慢極光的光束抖動，降低流星亮度並改成淡入淡出，畫面抖色改成靜止。流星仍可能出現。`true`／`false` 是玩家的選擇；`'auto'`（預設）在系統要求減少動態效果（`prefers-reduced-motion`）或 `<body>` 有 class `still` 時打開，並持續跟著變。 |
+| `setReduceFlicker(on)` | 減少閃爍（玩家設定，優先於 `setTwinkle`）：關掉星星的亮度與色彩閃爍，放慢極光的光束抖動，降低流星亮度並改成淡入淡出，天空自己的雨雪放慢到 0.3 倍，畫面抖色改成靜止。流星仍可能出現。`true`／`false` 是玩家的選擇；`'auto'`（預設）在系統要求減少動態效果（`prefers-reduced-motion`）或 `<body>` 有 class `still` 時打開，並持續跟著變。 |
 | `setNightVision(on)` | 夜視（浦金野效應），預設開（玩家設定）。 |
 | `comfort` | 目前的玩家設定 `{ twinkle, reduceFlicker, reduceFlickerAuto, nightVision }`（唯讀）；`reduceFlicker` 是實際狀態，`reduceFlickerAuto` 表示是否自動跟隨。 |
 | `setEnvironment(on)` | 開關天空的環境光照。環境光照只在樓層要用時才編譯、才拍：第一次 `applyLighting({ scene })` 或 `setEnvironment(true)`。要在 `precompile()` 裡就編好，先呼叫 `setEnvironment(true)`。 |
@@ -93,7 +94,8 @@ new AincradSky({ renderer, scene, camera, preset,
 | `ready` | 完整的天空編好、開始顯示了沒有（`progressive: false` 一建立就是 true）。 |
 | `loadTimings` | 載入各階段的時間（ms）：`data`（`stars`、`eclipses`、`heights` 的下載）、`createdAt`（頁面開始後多久建立天空）、`buildMs`、`compileMs`、`firstFrameMs`、`readyMs`、`fullFrameMs`、`starsMs`、`parallelCompile`、`progressive`、`earlyCompile`（建立天空時先編的簡化版 shader，第一幀有沒有用到：`'hit'`、`'miss'`，沒先編是 `null`）。 |
 | `setPlanets(on)`、`planetsOn` | 畫不畫行星（預設畫）。`planetState` 是最近一次算的 `planetsState()`（每過塔鐘 1 分鐘更新一次）；`describe().planets` 列出地平線上的行星（折射後的方位角、仰角和星等）。 |
-| `setSleigh(on, now)` | 聖誕雪橇的剪影（預設開）：每年 12/24 00:00～12/26 24:00（UTC+9）每隔幾分鐘飛過天邊一次，`false` 關掉。看現實時間，不看 `update()` 的塔鐘；減少閃爍或固定動畫時不出現。`now` 只給測試用：回傳 ms 的函式，取代現實時間。見 README「節日小彩蛋」。 |
+| `setSleigh(on, now)` | 聖誕雪橇的剪影（預設開）：每年 12/24 00:00～12/26 24:00（UTC+9）每隔幾分鐘飛過天邊一次，`false` 關掉。看現實時間，不看 `update()` 的塔鐘；減少閃爍或固定動畫時不出現。`now` 只給測試用：回傳 ms 的函式，取代現實時間；給了它，固定動畫時也會出現，方便截圖。見 README「節日小彩蛋」。 |
+| `setFireworks(on, now)` | 跨年煙火（預設開）：每年 1/1 00:00（UTC+9）起，遠處的天空四面放十分鐘，30 種外形配 18 組顏色，每年順序不同，午夜和最後一波前會寫祝福的字，`false` 關掉。看現實時間、減少閃爍、固定動畫和 `now` 的規則和 `setSleigh` 相同。見 README「節日小彩蛋：跨年煙火」。 |
 | `setFogOverride(density, { fadeS = 0 })` | 劇情或天氣事件時暫時接管樓層的霧：`density`（FogExp2，跟 `fog.density` 同單位）取代 preset 的 `fog.density`／`fog.densityCurve`，在 `fadeS` 秒內漸變。`null` 把霧還給 preset，同樣會漸變。天氣的霧照樣疊加。 |
 | `fogOverride` | 目前覆寫的目標密度；沒有覆寫時是 `null`（唯讀）。 |
 | `setFogScale(scale, { fadeS = 0 })` | 保留樓層的霧的形狀（`fog.densityCurve` 一天裡的起落，或固定的 `fog.density`），只把濃度乘上 `scale`（0 = 沒有樓層的霧，2 = 兩倍濃、能見度減半），在 `fadeS` 秒內漸變（跟 `setFogOverride` 一樣在 log 上漸變）。`null` 或 1 回到 preset 原本的濃度，同樣會漸變。`setFogOverride()` 的絕對濃度優先，交還時回到乘過倍數的曲線。天氣的霧和主雲層的霧不乘倍數。 |
@@ -155,6 +157,9 @@ new AincradSky({ renderer, scene, camera, preset,
 | `jstToMs(y, m, d, h, min)`、`jstMidnight(ms)` | JST 時刻轉 ms；某一刻所在那天的 JST 午夜。 |
 | `julianDay(ms)` | 儒略日。 |
 | `isSleighDay(ms)` | 是不是聖誕雪橇的日子（JST 12/24 00:00～12/26 24:00，每年）。 |
+| `isFireworksTime(ms)` | 要不要載入跨年煙火（JST 12/31 23:55～1/1 00:11，每年）；煙火本身是 00:00 起的十分鐘。 |
+| `FIREWORK_SHOWS` | 有煙火的夜晚：每列是 `{ id, day(year), words(year) }`，`day` 回傳 `[月, 日]`（JST 那天的 00:00 開始，沒有就回傳 `null`），`words` 回傳要寫的祝福，一句一組，組裡的每一項是一發：中文放一個字，英文放一個單字，一句最多六發。可以是空的。 |
+| `fireworksNear(ms)` | 離 `ms` 最近的一場：`{ show, year, at }`，`at` 是那天 00:00 的 ms。只找 `ms` 那一年（JST）和前後各一年，都沒有就回傳 `null`。 |
 
 ### 太陽、月亮
 

@@ -32,7 +32,7 @@ export async function makeClerk(scene, board, prop, level = 'laptop') {
   }
 
   let hold = 0;
-  return (progress, dt, near, talking) => {
+  return Object.assign((progress, dt, near, talking) => {
     board.rotation.x = turnAngle(progress);
     const drop = gripDrop(progress);
     rope.scale.y = drop / .71;
@@ -48,5 +48,5 @@ export async function makeClerk(scene, board, prop, level = 'laptop') {
     point(lower, a, b.fromArray(bend.end), hold);
     hand.getWorldPosition(a);
     point(hand, a, b.fromArray(grip), hold);
-  };
+  }, {model: npc.model});
 }

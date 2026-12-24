@@ -61,9 +61,10 @@ def mouse(session):
                     break
                 assert slow and got in (["attack:start","attack:cancel"],[]), f"click {i}: {got}"
                 page.evaluate(CALM)
+                yaw = page.evaluate("test24.actions.yaw")  # a press held past the window belongs to the camera
             else:
                 raise AssertionError(f"click {i} stayed slow")
-        assert page.evaluate("test24.actions.yaw") == yaw, "clicks turned the camera"
+            assert page.evaluate("test24.actions.yaw") == yaw, f"click {i} turned the camera"
 
         page.mouse.down()
         page.mouse.move(840,300,steps=10)

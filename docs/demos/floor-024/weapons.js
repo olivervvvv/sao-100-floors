@@ -1,6 +1,7 @@
 // The swords and scabbards. Origin of a sword is the centre of its grip, the blade runs along +Y.
 import * as T from 'three';
 import { getSmartGltfLoader } from '../floor-001/glb-rig-loader.js';
+import { outlineOnly } from './hero-shade.js';
 
 export const guardAt = .072; // where the blade leaves the hilt, and the mouth of a scabbard
 
@@ -48,6 +49,8 @@ export async function loadWeapons(heroes) {
     const part = (name, skin = material, of = letter) => {
       const mesh = new T.Mesh(kit.getObjectByName(name+of).geometry,skin);
       mesh.castShadow = mesh.receiveShadow = true;
+      mesh.userData.outline = outlineOnly(mesh);
+      mesh.userData.outline();
       return mesh;
     };
     let twin, reveal = () => {};
@@ -74,6 +77,7 @@ export async function loadWeapons(heroes) {
         if (shown !== code || !made?.sword) return;
         sword.geometry = made.sword;
         scabbard.geometry = made.scabbard ?? plain.scabbard;
+        for (const piece of [sword,scabbard]) piece.userData.outline();
       },
       held: () => shown,
       glow(v, color) { uniforms.glow.value = v; uniforms.glowColor.value.set(color ?? glow); },

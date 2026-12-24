@@ -2117,6 +2117,9 @@ const sword=new THREE.Group();
   sword.scale.setScalar(2.4);scene.add(sword);
 }
 let swingT=1,comboIdx=0,comboTimer=0,swingBuffer=false,lungeVel=0,lungeDelay=0,hitstopT=0;
+let swingHitDone=true; /* 本段揮砍是否已命中（命中窗內只結算一次，v3.35） */
+let camShakeT=0,camShakeAmp=0; /* 相機震動：命中/受擊觸發，衰減（v3.35） */
+function addCamShake(amp,dur=.22){camShakeAmp=Math.max(camShakeAmp,amp);camShakeT=Math.max(camShakeT,dur);}
 /* 3D 刀光：扇形弧面體（有厚度與縱深），與劍揮砍軸對齊 */
 const slashTrail=(()=>{
   const seg=36,rIn=1.08,rOut=1.34,arc=Math.PI*.98,depth=.055; /* 細如劍刃的刀光 */
@@ -2174,7 +2177,9 @@ function updateBladeTrail(active,phase=1){
   bt.mesh.material.opacity=bt.hist.length>1?.32:0;
 }
 let dashT=0,dashCd=0;
-function dash(){if(started&&dashCd<=0){dashT=.22;dashCd=1.1;hurtCd=Math.max(hurtCd,.3);ringBell(659);}}
+function dash(){if(started&&dashCd<=0){dashT=.22;dashCd=1.1;hurtCd=Math.max(hurtCd,.3);ringBell(659);
+  /* 閃避取消揮砍（v3.35）：收招不必等完，閃完可立刻接下一段；連段計時保留 */
+  if(swingT<1){swingT=1;swingBuffer=false;lungeVel=0;swingHitDone=true;}}}
 addEventListener('keydown',e=>{if(e.code==='KeyQ')dash();});
 const dashBtnEl=document.getElementById('dashBtn');
 dashBtnEl.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();dash();});
@@ -2269,10 +2274,22 @@ function swing(){
   if(swingT<.62){swingBuffer=true;return;} /* 輸入緩衝：連點接招 */
   /* swingT>=.62 可取消收招直接接下一段（原神式連段取消窗口） */
   comboIdx=comboTimer>0?(comboIdx+1)%3:0;
-  swingT=0;comboTimer=COMBOS[comboIdx].dur+.55;
+  swingT=0;swingHitDone=false;comboTimer=COMBOS[comboIdx].dur+.55;
   lungeVel=COMBOS[comboIdx].lunge;lungeDelay=COMBOS[comboIdx].dur*.30; /* 踏步跟斬擊走，不跟蓄力走 */
   ringBell(COMBOS[comboIdx].pitch);
-  setTimeout(()=>{if(bossHitCheck())hitstopT=.055;},COMBOS[comboIdx].dur*560);
+  /* 軟鎖定（v3.35）：Boss 核心外露且在 28 單位內起手時，朝向自動吸附（上限 .65 rad），
+     踏步方向跟著對準核心，不必先手動轉正才打得到 */
+  if(typeof bossFight!=='undefined'&&bossFight.active&&bossFight.state==='tired'){
+    const dx=boss.position.x-player.pos.x,dz=boss.position.z-player.pos.z;
+    if(Math.hypot(dx,dz)<28){
+      let dy=Math.atan2(-dx,-dz)-player.yaw;
+      while(dy>Math.PI)dy-=Math.PI*2;while(dy<-Math.PI)dy+=Math.PI*2;
+      player.yaw+=Math.max(-.65,Math.min(.65,dy));
+      window.__faceYaw=player.yaw;
+    }
+  }
+  /* 命中判定改在主迴圈的斬擊窗內結算（v3.35），不再用 setTimeout：
+     真實時間與遊戲 dt（頓幀/掉幀）會脫節，且踏步途中進入射程應算命中 */
 }
 addEventListener('keydown',e=>{if(e.code==='KeyF')swing();});
 
@@ -2732,7 +2749,7 @@ function updateHP(){
 let hurtCd=0;
 function hurtPlayer(dmg,why){
   if(!started||hurtCd>0||flags.bossDown&&why==='boss')return;
-  hurtCd=.8;playerHP-=dmg;updateHP();ringBell(98);
+  hurtCd=.8;playerHP-=dmg;updateHP();ringBell(98);addCamShake(.3,.3); /* 受擊震屏（v3.35） */
   const fx=document.getElementById('dmgFx');
   fx.animate([{opacity:1},{opacity:0}],{duration:520,easing:'ease-out'});
   if(playerHP<=0){
@@ -3184,7 +3201,11 @@ function animate(){
       if(player.pos.y<=0&&!player.falling){player.pos.y=0;player.grounded=true;}
     }
   }
-  const shake=charge>=5?Math.sin(elapsed*46)*.045:0;
+  let shake=charge>=5?Math.sin(elapsed*46)*.045:0;
+  let shakeX=0;
+  if(camShakeT>0){camShakeT-=dt;const k=camShakeAmp*Math.min(1,camShakeT/.22);
+    shake+=Math.sin(elapsed*91)*k;shakeX=Math.cos(elapsed*113)*k*.7;
+    if(camShakeT<=0)camShakeAmp=0;} /* 命中/受擊震屏衰減（v3.35） */
   const caveClose=Math.hypot(player.pos.x-CAVE.x,player.pos.z-CAVE.z)<29;
   let camTarget=caveClose?8.5:17;const camUp=caveClose?3.9:8.5;
   for(let s=3;s<=camTarget;s+=1.15){ /* 沿相機線段取樣碰撞體，撞牆拉近 */
@@ -3197,7 +3218,7 @@ function animate(){
   camBackSmooth+=(camTarget-camBackSmooth)*Math.min(1,dt*(camTarget<camBackSmooth?18:4));
   const camBack=camBackSmooth;
   camera.position.set(
-    player.pos.x+Math.sin(player.yaw)*Math.cos(player.pitch)*camBack,
+    player.pos.x+Math.sin(player.yaw)*Math.cos(player.pitch)*camBack+shakeX,
     6.3+player.pos.y+camUp-Math.sin(player.pitch)*camBack+shake,
     player.pos.z+Math.cos(player.yaw)*Math.cos(player.pitch)*camBack);
   camera.rotation.order='YXZ';camera.rotation.y=player.yaw;camera.rotation.x=player.pitch-.18;
@@ -3263,13 +3284,26 @@ function animate(){
     }
     updateBladeTrail(true,swingT);
     camera.rotation.z=cb.roll*s;
-    camera.fov=(innerHeight>innerWidth?80:66)+s*4.5;camera.updateProjectionMatrix();
+    camera.fov=(innerHeight>innerWidth?80:66)+s*4.5+(dashT>0?5:0);camera.updateProjectionMatrix();
+    /* 命中窗（v3.35）：斬擊段 phase .40–.80 內逐幀判定，踏步進入射程也算；
+       命中頓幀與震屏依段數加重，三段收尾最有份量 */
+    if(!swingHitDone&&swingT>=.40&&swingT<=.80&&bossHitCheck()){
+      swingHitDone=true;
+      hitstopT=comboIdx===2?.09:.05;
+      addCamShake(comboIdx===2?.32:.16,comboIdx===2?.3:.2);
+    }
     if(swingT>=1&&swingBuffer){swingBuffer=false;swing();}
   }else{
     if(!window.__swordOnHand)sword.rotation.set(.5+Math.sin(elapsed*1.7)*.03,player.yaw+Math.PI-.18,-.62+Math.sin(player.bob)*.035);
     updateBladeTrail(false);
     camera.rotation.z*=.8;
+    /* FOV 回正（v3.35）：舊版揮砍結束後 FOV 停在收招值不回來；
+       現在平滑回到基準，閃避中額外 +5 速度感 */
+    const fovBase=(innerHeight>innerWidth?80:66)+(dashT>0?5:0);
+    if(Math.abs(camera.fov-fovBase)>.01){
+      camera.fov+=(fovBase-camera.fov)*Math.min(1,dt*10);camera.updateProjectionMatrix();}
   }
+  dashBtnEl.style.opacity=dashCd>0?.35:1; /* 閃避冷卻視覺（v3.35） */
   /* NPC 待機・Boss 盤旋・雲團漂移 */
   if((window.__shadowT=(window.__shadowT||0)+dt)>(mapMobile?1.10:.60)){window.__shadowT=0;renderer.shadowMap.needsUpdate=true;}
   if(window.__factoryGear)window.__factoryGear.rotation.z+=dt*.05;

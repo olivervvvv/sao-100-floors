@@ -2,6 +2,8 @@
 // where the hip will need it. No DOM and no Three.js here.
 // Character space is [forward, up, right] in metres from the body's spot on the ground, angles are degrees.
 
+import { rollAt } from './roll.js';
+
 const rad = Math.PI/180;
 const clamp = (v,low,high) => Math.min(high,Math.max(low,v));
 const mix = (a,b,k) => a+(b-a)*k;
@@ -62,7 +64,7 @@ export function createGait(spec) {
   const {leg,sole,stand} = spec, long = leg.upper+leg.lower;
   const numbers = Object.keys(spec.walk).concat('gap').filter(k => typeof spec.walk[k] !== 'object');
   const now = {}, feet = {};
-  let body = null, phase = 0, moving = false, pace = 0, way = [1,0], lead = 'right', vx = 0, vz = 0, climb = 0, push = [0,0], swing = 0, spread = 0, guard = 0, bank = 0, age = 0, height = 0, shape;
+  let body = null, phase = 0, moving = false, pace = 0, way = [1,0], lead = 'right', vx = 0, vz = 0, climb = 0, push = [0,0], swing = 0, spread = 0, guard = 0, bank = 0, age = 0, height = 0, shape, rolling = null;
 
   const world = (b,f,r) => [b.x-f*Math.cos(b.yaw)-r*Math.sin(b.yaw),b.z+f*Math.sin(b.yaw)-r*Math.cos(b.yaw)];
   const local = (b,x,z) => { const dx = x-b.x, dz = z-b.z; return [-dx*Math.cos(b.yaw)+dz*Math.sin(b.yaw),-dx*Math.sin(b.yaw)-dz*Math.cos(b.yaw)]; };
@@ -79,6 +81,7 @@ export function createGait(spec) {
     return [mix(calm[0],f,guard),mix(calm[1]*out,r,guard),mix(calm[2],set[2],guard)*out];
   }
   function reset(b) {
+    rolling = null;
     Object.assign(now,{...spec.walk,gap:.4,top:b.top ?? 2.8});
     body = {...b};
     phase = pace = vx = vz = climb = swing = spread = bank = 0;
@@ -95,8 +98,11 @@ export function createGait(spec) {
   function raise(foot) { foot.from = {x:foot.x,z:foot.z,y:foot.y,yaw:foot.yaw,pitch:foot.pitch,lift:foot.lift}; }
   const stage = (foot,duty) => { const p = ((phase+foot.lag)%1+1)%1; return p < duty ? p/duty : 1+(p-duty)/(1-duty); };
 
-  // b: {x, y, z, yaw, vx, vz, mode}. mode is walk, run, combat or dodge.
+  // b: {x, y, z, yaw, vx, vz, mode}. mode is walk, run, combat, dodge or roll. A roll also gives `share`, how much of it is
+  // over (0 to 1), and what rollWay says about its direction, so the caller decides how long it takes.
   function step(b, dt) {
+    if (b.mode === 'roll') { tumble(b); return; }
+    if (rolling) { adopt(b,stance()); rolling = null; }
     if (!body || Math.hypot(b.x-body.x,b.z-body.z) > .6) { reset(b); return; }
     const soon = 1-Math.exp(-dt/.06), want = b.mode === 'dodge' ? {...spec.combat,...dash} : spec[b.mode], fencing = b.mode === 'combat' || b.mode === 'dodge';
     for (const k of numbers) if (want[k] !== undefined) now[k] = mix(now[k],want[k],soon);
@@ -225,8 +231,15 @@ export function createGait(spec) {
     return {...result,hips:[forward,up,sway],yaw,tilt,twist:now.twist*spread*vigour*(1-guard),lean:bow,
       bank,flow:(-vx*c+vz*s)*.07,arms:{right:arm(swing),left:arm(-swing)}};
   }
+  // The gait waits in the stance the roll ends in, and roll() says how the body goes over.
+  function tumble(b) {
+    const from = rolling && b.share > rolling.share ? rolling.from : shape;
+    adopt(b,stance());
+    rolling = {share:b.share,from,...rollAt(b.share,{spec,back:b.back,turn:b.turn},from,stance())};
+  }
   // A move of the sword owns the feet: take them from it, so the next step starts where they stand.
   function adopt(b, taken) {
+    rolling = null;
     body = {...b};
     vx = vz = pace = climb = 0;
     push = [0,0];
@@ -242,5 +255,5 @@ export function createGait(spec) {
     const out = side === 'right' ? 1 : -1, [f,r,toe] = spec.combat.feet[side];
     return [side,[f,0,r*out-out*leg.rest,0,toe*out,0]];
   }));
-  return {step,pose:() => shape,adopt,reset,stance,planted:() => Object.fromEntries(sides.map(s => [s,feet[s].from ? null : [feet[s].x,feet[s].z]]))};
+  return {step,pose:() => shape,roll:() => rolling,adopt,reset,stance,planted:() => Object.fromEntries(sides.map(s => [s,feet[s].from ? null : [feet[s].x,feet[s].z]]))};
 }

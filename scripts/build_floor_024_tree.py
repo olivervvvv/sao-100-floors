@@ -31,8 +31,9 @@ def painted(name, pixels, cutout=False, relief=None):
         mat.node_tree.links.new(tex.outputs["Alpha"], shader.inputs["Alpha"])
     if relief is not None:
         bump = bpy.data.images.new(name + " relief", w, h)
-        bump.pixels.foreach_set(relief.astype(np.float32).ravel())
+        # The colour space comes first: changing it empties a picture that is not saved yet, and a black normal map turns every surface inside out.
         bump.colorspace_settings.name = "Non-Color"
+        bump.pixels.foreach_set(relief.astype(np.float32).ravel())
         bump.pack()
         node = nodes.new("ShaderNodeTexImage")
         node.image = bump

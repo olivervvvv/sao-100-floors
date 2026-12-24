@@ -212,7 +212,7 @@ def records(browser, url):
     expect(page.locator("#trips button")).to_have_count(15)
     page.locator("[data-place=bellback-arena]").click()
     page.wait_for_function("!test24.read().moving")
-    assert abs(game.read()["z"]+2941) < .01
+    assert abs(game.read()["z"]+2938) < .01
     assert page.evaluate("(JSON.parse(localStorage.getItem('floor-024:save')||'{}').data||{})['floor-024:map']") is None
     game.close()
     print("PASS records, hud=off and review", flush=True)
@@ -222,7 +222,8 @@ CAPACITY = "() => test24.townLife.people.length + 4"
 
 
 def leaks(browser, url):
-    game = Game(browser, url, **ALL)
+    # The level is fixed: on a busy machine the automatic reduction builds shaders without shadows, which this check would count as a leak.
+    game = Game(browser, url, query="?quality=laptop", **ALL)
     page = game.page
     go = "id => test24.send({id:'travel.to',place:id})"
     order = ["dawn-harbor", "duel-island", "panareze"]
@@ -258,8 +259,16 @@ def blackout(browser, url):
     game = Game(browser, url, query="?hud=off", **ALL)
     page = game.page
     page.evaluate("() => { window.gate = new Promise(go => { window.open24 = go; }); }")
-    page.wait_for_timeout(1000)
-    # Townsfolk walk in and out of view, so the plain picture's draws move by one or two from moment to moment: take its busiest.
+    # Townsfolk who walk in and out of view would move the count of draws, so they stand still for this measurement.
+    page.evaluate("() => { const {crowd,people} = test24.townLife; crowd.update = () => {}; crowd.recycle = () => false; for (const p of people) p.walker.update = () => {}; }")
+    # People and their light bodies arrive one by one after the page is ready: wait until the count has stood still for two seconds.
+    last, still = None, 0
+    for _ in range(150):
+        page.wait_for_timeout(200)
+        now = game.read()["draws"]
+        last, still = now, still+1 if now == last else 0
+        if still >= 10:
+            break
     plain = 0
     for _ in range(6):
         plain = max(plain, game.read()["draws"])

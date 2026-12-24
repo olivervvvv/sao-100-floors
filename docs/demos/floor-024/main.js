@@ -45,7 +45,7 @@ import { makeFarShore } from './far-shore.js';
 import { placeIsle } from './isle-props.js';
 import { placeMist } from './mist-isles.js';
 import { makeReed } from './reed.js';
-import { footing, moorings } from './walk.js';
+import { footing, moorings, underfoot } from './walk.js';
 import { createLand } from './land.js';
 import { field as sunkenTown } from './sunken-plan.js';
 import { field as reedShore } from './reed-ground.js';
@@ -88,7 +88,7 @@ import { createWater } from './water.js';
 import { harborSound } from './audio.js';
 import { createMusic, loadScores } from './music.js';
 import { makeClerk } from './clerk.js';
-import { loadNpc, loadProps, lodFile } from './npcs.js';
+import { lightBodies, loadNpc, loadProps, lodFile } from './npcs.js';
 import { createFolk } from './folk.js';
 import { createTownLife } from './town-life.js';
 import { folk } from './folk-places.js';
@@ -97,7 +97,9 @@ import { loadHarbor } from './harbor.js';
 import { dressStall } from './harbor-stall.js';
 import { mergeFlat } from './flat-merge.js';
 import { landmarks } from './landmarks.js';
-import { shadowProxy } from './shadow-proxies.js';
+import { shadowProxy, farShape } from './shadow-proxies.js';
+import { lightShadow } from './fewer.js';
+import { createFarView } from './far-view.js';
 import { lookAtHero } from './see-through.js';
 import { getSmartGltfLoader } from '../floor-001/glb-rig-loader.js';
 import { createHeroes } from './heroes.js';
@@ -203,8 +205,8 @@ export async function start() {
   const land = createLand(charted,city,[sunkenTown,reedShore,lockChamber]), zones = createZones(world,charted.places);
   const isle = land.islands.find(i => i.ring), {table:desk,recorder:seat,bell} = isle.spots;
   const shores = [...city.islands,...land.decks].map(d => d.polygon);
-  const {water,updateWater} = createWater(T,scene,shoreField(shores,[-170,-185,600,916]),isle.center);
-  const updateGround = makeGround(T,scene,land), causeway = makeCauseway(T,scene,land), updateCeiling = makeCeiling(scene), updateShore = makeFarShore(scene), updateIsle = placeIsle(scene,land), updateMist = placeMist(scene,land.islands.find(i => i.id === 'mist-isles').center), sunken = createSunken(scene), reed = makeReed(scene), chamber = createChamber(scene);
+  const {water,updateWater,swell,still} = createWater(T,scene,shoreField(shores,[-170,-185,600,916]),isle.center);
+  const updateGround = makeGround(T,scene,land), causeway = makeCauseway(T,scene,land), updateCeiling = makeCeiling(scene), updateShore = makeFarShore(scene), updateIsle = placeIsle(scene,land), updateMist = placeMist(scene,land), sunken = createSunken(scene), reed = makeReed(scene), chamber = createChamber(scene);
   let groundWetness = 0;
   const player = new T.Group();
   const sound = harborSound(player.position);
@@ -215,7 +217,7 @@ export async function start() {
   scene.add(player);
   player.position.y = .8;
   const [prop, hero, recorder] = await Promise.all([
-    loadProps(), createHeroes(player,store), loadNpc(lodFile('./npc_hoen.glb',level),[seat.center[0],.8,-seat.center[1]],-1.35)
+    loadProps(level), createHeroes(player,store), loadNpc(lodFile('./npc_hoen.glb',level),[seat.center[0],.8,-seat.center[1]],-1.35)
   ]);
   // Night fill so the walker stays readable between the path lamps.
   const glow = new T.PointLight(0xbcd2ff,0,9,1.4);
@@ -224,15 +226,20 @@ export async function start() {
   scene.add(recorder.model);
   const updateFolk = createFolk(scene,() => level);
   const lookDir = new T.Vector3();
-  const townLife = arena || photo ? null : createTownLife({scene,data:cityData,ground:footing({city,land}),free:(x,y) => city.stand(x,y) != null,quality:() => level,look:() => camera.getWorldDirection(lookDir),shown:() => !groupPhoto?.busy,festive:() => Boolean(winter?.open)});
+  const farView = createFarView(T);
+  farView.add(swell,{size:Infinity,stand:still,swap:70});
+  const townLife = arena || photo ? null : createTownLife({scene,data:cityData,ground:underfoot({city,land}),free:(x,y) => city.stand(x,y) != null,quality:() => level,look:() => camera.getWorldDirection(lookDir),seen:farView.person(camera),shown:() => !groupPhoto?.busy,festive:() => Boolean(winter?.open)});
   const harbor = await loadHarbor(scene,land);
-  const lightPath = landmarks(scene,world,land,harbor);
+  const lightPath = landmarks(scene,world,land,harbor,level,(object,stand) => farView.add(object,{stand,swap:350}));
   const townKit = (await getSmartGltfLoader().loadAsync('./town.glb')).scene;
   const town = buildCity(scene,city,townKit,[...land.props,...dummyPieces(yard.objects)]);
   const shopHouses = await placeShopHouses(scene,city);
   const solids = [...town.solids,sunken.barrier,chamber.barrier];
   // The town's shell is far too big to test triangle by triangle for every camera ray, so it sits in a grid; the small proxies go through a Raycaster.
-  const grid = createSolidGrid(town.solids), loose = new T.Raycaster();
+  const grid = createSolidGrid(town.solids);
+  const {blocked} = createSolidGrid([town.screen]), behindHouses = (from,[x,y,z]) => blocked(from.x,from.y,from.z,x,y,z);
+  town.walls(blocked);
+  const loose = new T.Raycaster();
   function rayHit(from, dir, far) {
     let best = grid.cast(from.x,from.y,from.z,dir.x,dir.y,dir.z,far);
     loose.set(from,dir);
@@ -253,16 +260,17 @@ export async function start() {
   // Testing the gate's own 220,000 triangles every frame cost up to 12 ms.
   for (const x of [-1.8,1.8]) proxy([1.4,5.6,1.8],[x,3.6,-4.5]);
   proxy([.5,1.8,.5],[3.7,1.7,-3.1]);
-  prop('Stall',scene,[-430,.8,-3.5]);
-  dressStall(T,scene);
+  farView.add(lightShadow(T,prop('Stall',scene,[-430,.8,-3.5]),.06),{wall:behindHouses});
+  const stallDress = farView.add(dressStall(T,scene),{wall:behindHouses});
   const ledger = prop('Ledger',scene,[-430.05,1.81,-2.86],.08);
-  prop('Inkwell',scene,[-429.62,1.81,-2.92]);
+  farView.add(prop('Inkwell',scene,[-429.62,1.81,-2.92]));
   const [deskX,deskY] = desk.center;
-  const table = prop('Table',scene,[deskX,.8,-deskY],-Math.PI/2);
-  const chart = prop('Map',scene,[deskX,1.568,-deskY-.1],-Math.PI/2);
-  prop('Inkwell',scene,[deskX+.16,1.568,-deskY+.46]);
-  prop('Bell',scene,[bell.center[0],.8,-bell.center[1]],-Math.PI/2+.3);
-  const boat = (await getSmartGltfLoader().loadAsync('./skiff.glb')).scene;
+  const table = farView.add(prop('Table',scene,[deskX,.8,-deskY],-Math.PI/2));
+  const chart = farView.add(prop('Map',scene,[deskX,1.568,-deskY-.1],-Math.PI/2));
+  farView.add(prop('Inkwell',scene,[deskX+.16,1.568,-deskY+.46]));
+  farView.add(recorder.model,{size:1.8});
+  farView.add(lightShadow(T,prop('Bell',scene,[bell.center[0],.8,-bell.center[1]],-Math.PI/2+.3),.05));
+  const boat = (await getSmartGltfLoader().loadAsync(lodFile('./skiff.glb',level))).scene;
   mergeFlat(T,boat);
   const buoy = new T.Group();
   scene.add(buoy);
@@ -351,9 +359,9 @@ const nearLayer = createNearLayer({scene,camera});
   const firBlock = block(scene,[2.6,8,2.6],[xmasFir.center[0],.8+4,-xmasFir.center[1]],0);
   firBlock.visible = false;
   harbor.canopy(ferry);
-  moorings.forEach((x,i)=>prop('Bollard',scene,[x,.8,6.55],i*1.7));
+  moorings.forEach((x,i)=>farView.add(prop('Bollard',scene,[x,.8,6.55],i*1.7)));
   const results = await Promise.allSettled([
-    place(scene, 'landmarks/landmark_teleport_gate_arch.glb', 6, 0, -4.5),
+    place(scene, '../../demos/floor-024/'+lodFile('gate.glb',level), 6, 0, -4.5),
     place(scene, 'npcs/npc_town_gate_guard.glb', 1.78, 3.7, -3.1),
     place(scene, 'props/prop_guild_quest_board.glb', 2.8, -16.5, 18.5, 2.52)
   ]);
@@ -440,7 +448,7 @@ const nearLayer = createNearLayer({scene,camera});
     return list.slice(0,6);
   },won:reward => { music.play('victory',1); progress.bossDown(reward); return quest.won(); },down:foe => { if (foe.kind === 'frostcrab') { if (winter.defeated()) progress.say('拾起一片霜紋帆角'); return; } dayBoard.killed(foe.kind); return progress.killed(foe); },duelled:result => { if (result === 'win' || result === 'lose') sfx.play('duel-'+result); vitals.restore(); status.clear(); quest.duelled(result); }});
   const foes = wilds ?? await arena.createArena({scene,names:params.get('foes'),yard,ground:{city,land}});
-  fight = await createFight({quality:() => level,learn:{cast:info => skills.mastery?.cast(info),parried:who => skills.mastery?.parried(who)},player,hero,scene,pieces:town.pieces,field:yard,ground:{city,land},foes,vitals,status,struck:() => hero.face.hurt(),fallen:(...args) => { music.play('defeat'); return travel.recall(...args); },line:() => sound.line,kit:potions,edge:edgeOf(growth),wear:text => progress.say(text),skillsOf:skills.rules,debug:params.get('fight') === 'debug'});
+  fight = await createFight({quality:() => level,learn:{cast:info => skills.mastery?.cast(info),parried:who => skills.mastery?.parried(who)},player,hero,scene,pieces:town.pieces,field:yard,ground:{city,land},foes,vitals,status,struck:() => hero.face.hurt(),fallen:(...args) => { music.play('defeat'); return travel.recall(...args); },line:() => sound.line,rolled:(gain,pitch) => steps.touch(gain,pitch),underfoot:() => steps.material,kit:potions,edge:edgeOf(growth),wear:text => progress.say(text),skillsOf:skills.rules,debug:params.get('fight') === 'debug'});
   const inYard = () => Math.abs(player.position.x-yard.x) < yard.width/2+4 && Math.abs(-player.position.z-yard.y) < yard.depth/2+4;
   skills.mastery?.bind({flags:name => live.has(name),inYard,tell:text => progress.say(text),lend:(who,id) => skills.rules(who).lend(id ? fighters[who].skills.find(s => s.id === id) : null)});
   const burstOverlay = createBurstOverlay();
@@ -629,6 +637,7 @@ const nearLayer = createNearLayer({scene,camera});
   const notice = block(scene,[1.88,.71,.03],[-429.12,2.45,-3.32],0x254133);
   const clerkPosition = new T.Vector3(-430,.8,-3);
   const turnBoard = await makeClerk(scene,notice,prop,level);
+  farView.add(turnBoard.model,{size:1.8});
   const board = new T.Group();
   board.position.set(-10,3.75,-8);
   board.rotation.y = -.67;
@@ -703,6 +712,35 @@ const nearLayer = createNearLayer({scene,camera});
   const offset = new T.Vector3();
   let zone, onRoad = false;
   const castSolids = rayHit;
+  // With a wall close behind the camera the hero would drop out of the bottom of the picture, and a roll brings him lower still.
+  // In a fight the camera therefore looks down as he nears the wall, so little is left to turn in the roll itself: to 50 degrees
+  // at most, or the enemy would be lost, and at an even pace. The view gains in width what is then still missing.
+  const deg = Math.PI/180, lowest = 50*deg, widest = 44*deg, pace = 110*deg;
+  let look = null, wide = 0;
+  const ahead = new T.Vector3();
+  function watchHero(dt, up) {
+    const p = player.position, {yaw} = actions, {rolling} = fight, half = baseFov*deg/2;
+    const still = Math.min(-Math.asin(T.MathUtils.clamp(camera.getWorldDirection(ahead).y,-1,1)),Math.max(lowest,up));
+    const back = (camera.position.x-p.x)*Math.cos(yaw)-(camera.position.z-p.z)*Math.sin(yaw), high = camera.position.y-p.y;
+    // Head and upper body as they are in a roll, nearer to the wall than he stands. The feet too while there is room for them.
+    const body = Math.atan2(high-.4,back-.45)+2*deg, feet = rolling && back > 1.5 ? Math.atan2(high,back-.8)+2*deg : 0;
+    const edge = rolling || fight.engaged ? Math.max(body,feet) : 0;
+    // The upper edge stays within 12 degrees of level, where an enemy a sword's length away still shows.
+    const span = T.MathUtils.clamp((edge-12*deg)/2,half,widest);
+    const aim = Math.max(still,Math.min(edge-span,lowest)), more = T.MathUtils.clamp(edge-aim,span,widest)-half;
+    if (look === null && aim === still && !wide && !more) return;
+    look ??= still;
+    look += T.MathUtils.clamp(aim-look,-pace*dt,pace*dt);
+    wide += T.MathUtils.clamp(more-wide,-pace/2*dt,pace*dt);
+    if (aim === still && Math.abs(look-still) < 1e-4 && !wide) { look = null; return; }
+    // Close above him the way to the target says little about where the camera looks, so its own direction takes over there.
+    ahead.set(target.x-camera.position.x,0,target.z-camera.position.z);
+    const own = 2*Math.max(0,.8-ahead.length());
+    ahead.x -= own*Math.cos(yaw);
+    ahead.z += own*Math.sin(yaw);
+    ahead.normalize().multiplyScalar(Math.cos(look)).setY(-Math.sin(look));
+    camera.lookAt(ahead.add(camera.position));
+  }
   function follow(dt) {
     const p = player.position, {yaw} = actions;
     if (dt) fight.step(actions);
@@ -715,9 +753,16 @@ const nearLayer = createNearLayer({scene,camera});
     offset.set(far*Math.cos(up)*Math.cos(yaw),.61+far*Math.sin(up)-far*Math.sin(.105),-far*Math.cos(up)*Math.sin(yaw));
     fitCamera(target,offset,castSolids,foes.foes?.all,camera.position);
     camera.lookAt(target);
+    // In a fight every hand's breadth counts, so with its back to a wall the camera stands closer to it.
+    const near = Math.hypot(camera.position.x-p.x,camera.position.z-p.z);
+    if (near < 1.2 && (fight.rolling || fight.engaged)) {
+      ahead.set(Math.cos(yaw),0,-Math.sin(yaw));
+      camera.position.addScaledVector(ahead,Math.max(0,Math.min(.2,rayHit(camera.position,ahead,.5)-.13))*Math.min(1,(1.2-near)*2));
+    }
+    watchHero(dt,up);
     camera.position.add(fight.kick);
     // The shake of a blow, still during the close-up of a burst and with the book open; the FOV punch of a strong blow.
-    const held = fight.cinema?.phase === 'cut' || book.open, shook = feel.shake.step(dt,held), fov = baseFov-(held ? 0 : feel.punch.step(dt));
+    const held = fight.cinema?.phase === 'cut' || book.open, shook = feel.shake.step(dt,held), fov = baseFov+(held ? 0 : wide*2/deg-feel.punch.step(dt));
     if (!held && feel.shake.trauma > 0) { camera.position.x += shook.x; camera.position.y += shook.y; camera.position.z += shook.z; camera.rotateZ(shook.roll); }
     if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
     if (fight.cinema?.phase === 'cut' && !book.open) closeUp(fight.cinema.share);
@@ -764,6 +809,9 @@ const nearLayer = createNearLayer({scene,camera});
     if (!model) return;
     model.traverse(o => { o.castShadow = false; });
     scene.add(shadowProxy(name));
+    const stand = farShape(name);
+    scene.add(stand);
+    farView.add(model,{stand,swap:name === 'gate' ? 260 : 80,wall:behindHouses});
   });
   const quayLight = new T.PointLight(0xffc386,0,20,1.5);
   quayLight.position.set(-432,4.4,6);
@@ -905,10 +953,10 @@ const nearLayer = createNearLayer({scene,camera});
       const fat = solids.indexOf(firBlock);
       if (!maststand && fat >= 0) solids.splice(fat,1);
     }
-    music.update({...here,fighting:fight.engaged,inTown:city.surface(player.position.x,-player.position.z) !== null,boss:guardian && fight.engaged && guardian.state !== 'dead' ? guardian.phase : 0,duel:Boolean(wilds?.duelling),winter:cold,photo:Boolean(groupPhoto?.busy)},dt);
+    music.update({...here,fighting:fight.engaged,inTown:city.surface(player.position.x,-player.position.z) !== null,boss:guardian && fight.engaged && guardian.state !== 'dead' ? guardian.state === 'shift' ? 2 : guardian.phase : 0,guardian:Math.hypot(player.position.x-lockChamber.center[0],player.position.z+lockChamber.center[1]),duel:Boolean(wilds?.duelling),winter:cold,photo:Boolean(groupPhoto?.busy)},dt);
     ambient.update(here);
     foeSound.update(group);
-    steps.update({x:player.position.x,z:player.position.z,height:player.position.y,zone:here.zone,road:onRoad,walking:!paused() && !travel.moving && !fight.trouble,snow:cold},dt);
+    steps.update({x:player.position.x,z:player.position.z,height:player.position.y,zone:here.zone,road:onRoad,walking:!paused() && !travel.moving && !fight.trouble && !fight.rolling,snow:cold},dt);
     // The shared board has 95,000 triangles, so it only shows where it can be read.
     if (questBoard && !groupPhoto?.busy) questBoard.visible = Math.hypot(player.position.x+16.5,player.position.z-18.5) < 45;
     const motion = pose(x,8.6,elapsed,wind);
@@ -955,7 +1003,7 @@ const nearLayer = createNearLayer({scene,camera});
     updateMist.bell(player.position,elapsed,gain => sfx.play('amb-distant-bell',{pitch:1.6,gain:.6*gain}));
     wilds?.update(player.position,level !== 'laptop');
     sunken.update(player.position,level,{time:elapsed,wind,wet:groundWetness,day:1-sky.lighting.night});
-    chamber.update(player.position,level,{time:elapsed,camera});
+    chamber.update(player.position,level,{time:elapsed,camera,night:sky.lighting.night});
     glow.intensity = Math.max(clock.time.hours < 6 || clock.time.hours >= 18 ? 7 : 0,9*fight.focus);
     lightPath(clock.time.hours, trip.weather === 'lake_fog');
     const {hours} = clock.time;
@@ -963,6 +1011,7 @@ const nearLayer = createNearLayer({scene,camera});
     townLife?.update(player.position,hours,dt);
     const evening = T.MathUtils.smoothstep(hours,17.2,18.6)+1-T.MathUtils.smoothstep(hours,5.2,6.4);
     setPeopleLight(evening);
+    stallDress.userData.light(evening);
     updateTravel(elapsed,evening,travel.view().dark);
     const lampNear = town.update(player.position,level,evening,groundWetness,quayLight);
     shopHouses.update(player.position,level);
@@ -979,6 +1028,10 @@ const nearLayer = createNearLayer({scene,camera});
     present();
     shoot?.aim();
     groupPhoto?.update(dt);
+    lightBodies.update(player.position);
+    farView.update(camera,renderer.domElement.height);
+    harbor.cull(camera);
+    town.hide(camera.position);
     pipeline.render(scene, camera);
   }
   function resetTime() {

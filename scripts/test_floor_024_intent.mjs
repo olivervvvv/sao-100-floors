@@ -79,3 +79,23 @@ test('losing the window cancels a raised arm once', () => {
   assert.deepEqual(play([[0,'down'],[80,'cancel'],[90,'move',40],[100,'up',40]]),{sent:['start@40','cancel@80'],turned:0,looks:[]});
   assert.deepEqual(play([[0,'down'],[20,'cancel']]).sent,[]);
 });
+test('a quick click during a stall still attacks and never turns the camera, though both timers run before its events', () => {
+  const sent = [], looks = [], timers = [];
+  const intent = createIntent({send(phase) { sent.push(phase); return 'accepted'; },look(dx) { looks.push(dx); },later(run) { timers.push(run); return () => {}; }});
+  intent.down(0,0,0);
+  for (const run of timers) run();
+  intent.move(3,1,40);
+  intent.up(3,1,90);
+  assert.deepEqual(looks,[]);
+  assert.deepEqual(sent,['start','cancel','start','stop']);
+});
+test('a quick drag during a stall only turns', () => {
+  const sent = [], looks = [], timers = [];
+  const intent = createIntent({send(phase) { sent.push(phase); return 'accepted'; },look(dx) { looks.push(dx); },later(run) { timers.push(run); return () => {}; }});
+  intent.down(0,0,0);
+  for (const run of timers) run();
+  intent.move(30,0,40);
+  intent.up(30,0,90);
+  assert.deepEqual(looks,[30]);
+  assert.deepEqual(sent,['start','cancel']);
+});

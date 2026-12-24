@@ -34,6 +34,8 @@ const crowd = createTownCrowd({
   quality: () => isPhone ? 'phone' : 'laptop',
   caps: { laptop: 30, phone: 10 }, pool: 110,
   outfits: [['E8DEC6', '4A5568'], /* [淺色布, 深色布] */], hair: ['1E1814', /* … */],
+  seen: (x, y, z) => inView(x, y, z),                              // 選填：不在畫面內的人不畫
+  detail: 15,                                                      // 選填：model 有 `low` 網址時，超過幾公尺改用輕量身體
   look: () => cameraDirection,                                     // 選填：人群優先補在視線前方
 });
 

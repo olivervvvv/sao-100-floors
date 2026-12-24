@@ -417,9 +417,9 @@ def image(name, pixels, data=False):
     img = bpy.data.images.new(name, w, h, alpha=depth == 4)
     full = np.ones((h, w, 4), np.float32)
     full[:, :, :depth] = np.clip(pixels, 0, 1)
-    img.pixels.foreach_set(full[::-1].ravel())
-    if data:
+    if data:  # before the pixels: changing it empties a picture that is not saved yet, and a black normal map turns every surface inside out
         img.colorspace_settings.name = "Non-Color"
+    img.pixels.foreach_set(full[::-1].ravel())
     img.pack()
     return img
 

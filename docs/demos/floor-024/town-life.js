@@ -1,20 +1,21 @@
 import * as T from 'three';
 import { getSmartGltfLoader } from '../floor-001/glb-rig-loader.js';
 import { compile as peopleShader, lightPeople } from './people-light.js';
-import { joined } from './folk.js';
-import { lodFile } from './npcs.js';
+import { joined } from './joined.js';
+import { lighten, lodFile } from './npcs.js';
 import { chat, createTownCrowd, createWalker, crowdShare, fit, routeFrom, stopsFor } from '../../shared/town-life/index.js';
 import { fir } from './xmas-data.js';
 import { crowdCap, crowdHair, crowdModels, crowdOutfits, crowdPool, crowdRoutes, walkers as walkerData } from './town-life-data.js';
 
 // The crowd itself is the shared S28 town-life module; this floor passes its bodies, clothes, lighting and limits,
 // and keeps here only the named walkers (full models that talk, wave and blink).
-const crowdEntry = name => ({name,url:`./${name}.glb`,...(/child|kid/.test(name) ? {neck:.78} : {})});
+// The walking townspeople's bodies have a light twin, worn by the members farther off.
+const crowdEntry = name => ({name,url:`./${name}.glb`,...(/^folk_(?!.*_low)/.test(name) ? {low:`./${name}_low.glb`} : {}),...(/child|kid/.test(name) ? {neck:.78} : {})});
 
-// Walking townspeople and the crowd between them. `ground(x,z,from)` is the walker's footing (null where nothing may be stood on),
+// Walking townspeople and the crowd between them. `ground(x,z)` is the height of the ground there (null over water),
 // `free(x,y)` the same test in map metres, `shown` lets a rule from outside (a cutscene, a shop) hide them all.
 // `festive()` says whether the year-end fir stands in the plaza, so passers-by stop to look at it.
-export function createTownLife({scene, data, ground, free, quality = () => 'laptop', shown = () => true, look = () => null, festive = () => false}) {
+export function createTownLife({scene, data, ground, free, quality = () => 'laptop', shown = () => true, look = () => null, seen = () => true, festive = () => false}) {
   // Besides the stalls they rest a moment by a bench now and then, and look up at the fir when it is up.
   const people = walkerData.map((d,i) => {
     const route = routeFrom(data,d.route);
@@ -28,10 +29,10 @@ export function createTownLife({scene, data, ground, free, quality = () => 'lapt
   const routes = crowdRoutes.map(spec => routeFrom(data,spec));
   for (const r of routes) fit(r,free);
   const town = createTownCrowd({
-    scene, routes, shown, look, quality,
+    scene, routes, shown, look, seen, quality,
     models: {laptop:crowdModels.laptop.map(crowdEntry),phone:crowdModels.phone.map(crowdEntry)},
     load: url => getSmartGltfLoader().loadAsync(url),
-    ground: (x,z,last) => ground(x,z,last) ?? last ?? .8,
+    ground: (x,z,last) => ground(x,z) ?? last ?? .8,
     caps: crowdCap, pool: crowdPool, outfits: crowdOutfits, hair: crowdHair, shader: peopleShader
   });
   let time = 0, loading = false, level = null;
@@ -49,6 +50,7 @@ export function createTownLife({scene, data, ground, free, quality = () => 'lapt
       p.model = model;
       p.current = null;
       lightPeople(model);
+      lighten(p.body,lodFile(p.file,level));
       model.visible = false;
       scene.add(model);
     } finally {
@@ -66,7 +68,7 @@ export function createTownLife({scene, data, ground, free, quality = () => 'lapt
 
   return {
     people,crowd:town.crowd,meshes:town.meshes,
-    looks: town.looks,
+    looks: town.looks, around: town.around,
     dispose: town.dispose,
     update(player, hours, dt, current = quality()) {
       time += dt;
@@ -78,7 +80,7 @@ export function createTownLife({scene, data, ground, free, quality = () => 'lapt
         // Who is out follows the hour, but nobody appears or vanishes in front of the player.
         if (far > 25 || !p.model?.visible) p.here = w.rank <= share && (!phone || i === 0);
         w.update(dt,far < 30 ? here : null,free,walkersOnly);
-        w.h = ground(w.x,-w.y,w.h) ?? w.h ?? .8;
+        w.h = ground(w.x,-w.y) ?? w.h ?? .8;
         if (!p.asked && !loading && far < 60 && p.here) load(p);
         if (!p.model) return;
         const visible = p.here && shown() && far < (phone ? 30 : 45);

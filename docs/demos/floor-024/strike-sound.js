@@ -19,6 +19,8 @@ export function createStrikeSound(line) {
     block() { sound('block'); },
     hurt() { sound('hurt'); },
     whiff() { sound('whiff'); },
+    // The air and the cloth of a roll. What the ground sounds like comes from steps.js.
+    roll() { sound('whiff',{gain:.55,rate:.8}); },
     // A sword skill that takes its time before the first blow.
     charge(look) { sound('skill-charge',{rate:girls[look] ?? 1}); },
     // The cut-in before a burst, and its last blow.

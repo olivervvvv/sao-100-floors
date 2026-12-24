@@ -42,8 +42,8 @@ function ground(u, v) {
   return best;
 }
 
-// The travel stone in the hall and the pillars that carry its roof.
-const stone = {kind:'travel-stone',at:[-14.4,-48],radius:.5,range:120};
+// The travel stone in the hall, left of the walk to the guardian so the arrival beside it looks straight at him, and the pillars that carry its roof.
+const stone = {kind:'travel-stone',at:[-5.8,-51.2],radius:.5,range:120};
 export const pillars = [-50,-64,-78].flatMap(v => [[-14.6,v],[6.6,v]]).map(at => ({at,radius:.55}));
 const circles = [stone,...pillars];
 function clearance(u, v) {

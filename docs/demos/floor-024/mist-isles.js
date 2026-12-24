@@ -1,7 +1,7 @@
 // The Mist Isles (mist.glb, mist_low.glb): a willow isle with three small isles on wooden bridges and a pier with three bell buoys.
-// Where people walk comes from shapes.json ("mist-isles", the bridges in spurs); this file only draws the models and holds the lake fog
-// and the bell. The model is lowered so that its bridge deck stands at the walking level of the map.
-const load = 400, release = 450, near = {laptop:100,phone:70}, deck = 2.5, walk = .85;
+// Where people walk and where the plume grass and the rocks stand comes from shapes.json ("mist-isles", the bridges in spurs); this file
+// only draws the models and holds the lake fog and the bell. The model is lowered so that its bridge deck stands at the walking level of the map.
+const load = 400, release = 450, near = {laptop:100,phone:70}, deck = 2.45, walk = .8;
 export const lower = walk-deck;
 // The bells of the buoys, in metres from the centre of the isles (+x east, +z south), as the model has them.
 // The fourth floats beside the turn of the long bridge from the duel island, on the right of a walker coming in.
@@ -22,10 +22,79 @@ export function nearestBuoy(centre, x, z) {
   return {distance:best,gain:best < 90 ? Math.pow(1-best/90,1.5) : 0};
 }
 
-export function placeMist(scene, centre) {
+// The plume grass and the rocks of all four isles: {kind:'Plume' or 'Rock_A'..'Rock_C', center, rot, size}.
+export const dressing = land => [...land.islands.filter(i => i.id === 'mist-isles'),...land.stops.filter(s => s.surface === 'mist')]
+  .flatMap(isle => isle.props ?? []).filter(p => /^(Plume|Rock)/.test(p.kind));
+
+// The plumes are single cards that turn round their stem towards the eye, so they are full from every side. Each corner is moved to
+// the middle of its card and keeps the way of the stem and its distance from it. A card is two triangles in a row in the index.
+function stems(T, geometry) {
+  const {position,normal,uv} = geometry.attributes, stem = new Float32Array(position.count*4), at = position.clone(), index = geometry.index;
+  for (let i=0;i<index.count;i+=6) {
+    const card = [...new Set(Array.from({length:6},(_,k) => index.getX(i+k)))];
+    // Only the plume tile reaches the left quarter of the picture.
+    if (card.some(v => uv.getX(v) > .26)) continue;
+    const foot = Math.max(...card.map(v => uv.getY(v))), point = v => new T.Vector3().fromBufferAttribute(at,v);
+    const middle = low => { const [a,b] = card.filter(v => (uv.getY(v) > foot-.01) === low).map(point); return a.add(b).multiplyScalar(.5); };
+    const from = middle(true), to = middle(false), way = to.clone().sub(from).normalize();
+    for (const v of card) {
+      const centre = uv.getY(v) > foot-.01 ? from : to;
+      stem.set([way.x,way.y,way.z,point(v).distanceTo(centre)*(uv.getX(v) > .13 ? 1 : -1)],v*4);
+      position.setXYZ(v,centre.x,centre.y,centre.z);
+      normal.setXYZ(v,0,1,0);
+    }
+  }
+  geometry.setAttribute('stem',new T.BufferAttribute(stem,4));
+}
+const turnPlumes = [
+  ['#include <common>','#include <common>\nattribute vec4 stem;'],
+  ['#include <begin_vertex>',`#include <begin_vertex>
+      if(stem.w!=0.) {
+        vec3 mEye=(inverse(modelMatrix*batchingMatrix)*vec4(cameraPosition,1.)).xyz;
+        transformed+=normalize(cross(mEye-transformed,stem.xyz))*stem.w;
+      }`]
+];
+
+// Two draws: everything that sways and every stone. They stand on the turf of the model, wherever it slopes to.
+function dress(T, kit, turf, list, low, {plantCode,patch,seeThrough,leaves}) {
+  const at = new T.Object3D(), ray = new T.Raycaster(), down = new T.Vector3(0,-1,0), end = low ? '_Low' : '';
+  const plants = [], rocks = [];
+  for (const {kind,center:[x,y],rot = 0,size = 1} of list) {
+    ray.set(new T.Vector3(x,20,-y),down);
+    const hit = ray.intersectObjects(turf,false)[0];
+    if (!hit) throw new Error(`霧隱群島的 ${kind} 不在島上：${x}, ${y}`);
+    at.position.copy(hit.point);
+    at.rotation.y = rot*Math.PI/180;
+    at.scale.setScalar(size);
+    at.updateMatrix();
+    const place = name => [name,at.matrix.clone()];
+    if (kind === 'Plume') plants.push(place(kind+end));
+    else {
+      rocks.push(place(kind+end));
+      if (!low) plants.push(place(kind.replace('Rock','Sprigs')));
+    }
+  }
+  const source = kit.getObjectByName('Plume').material, sway = plantCode('.0',0);
+  const leafy = patch(T,Object.assign(source.clone(),{side:T.DoubleSide,alphaTest:.45,roughness:1}),'plume',leaves,{...sway,vertex:[...sway.vertex,...turnPlumes]});
+  const stone = Object.assign(source.clone(),{side:T.FrontSide,alphaTest:0,roughness:1});
+  return [[plants,leafy,'mist-plumes'],[rocks,stone,'mist-rocks']].map(([placed,material,name]) => {
+    const shapes = [...new Set(placed.map(([n]) => n))].map(n => kit.getObjectByName(n).geometry), ids = {};
+    const total = part => shapes.reduce((sum,g) => sum+part(g),0);
+    const mesh = new T.BatchedMesh(placed.length,total(g => g.attributes.position.count),total(g => g.index.count),seeThrough(material));
+    for (const [n,matrix] of placed) mesh.setMatrixAt(mesh.addInstance(ids[n] ??= mesh.addGeometry(kit.getObjectByName(n).geometry)),matrix);
+    mesh.name = name;
+    mesh.sortObjects = false;
+    mesh.receiveShadow = true;
+    return mesh;
+  });
+}
+
+export function placeMist(scene, land) {
+  const {center:centre} = land.islands.find(i => i.id === 'mist-isles');
   let state = 'away', waiting = null, shown = null, kept = false, rung = -9;
   async function fetchModels() {
-    const [T,{getSmartGltfLoader}] = await Promise.all([import('three'),import('../floor-001/glb-rig-loader.js')]);
+    const [T,{getSmartGltfLoader},{plantCode,patch},{seeThrough},{leaves}] = await Promise.all([import('three'),import('../floor-001/glb-rig-loader.js'),
+      import('./isle-props.js'),import('./see-through.js'),import('./foliage.js')]);
     const loader = getSmartGltfLoader();
     const [full,low] = await Promise.all(['./mist.glb','./mist_low.glb'].map(url => loader.loadAsync(url)));
     const group = new T.Group();
@@ -54,8 +123,21 @@ export function placeMist(scene, centre) {
       });
       group.add(model);
     }
+    // The single models of the grass and the rocks are only patterns for the batches.
+    const kit = new T.Group();
+    kit.add(...full.scene.getObjectByName('Mist').children.filter(o => /^(Plume|Rock_|Sprigs_)/.test(o.name)));
+    for (const o of kit.children) if (!o.name.startsWith('Rock')) stems(T,o.geometry);
+    group.updateMatrixWorld(true);
+    const turf = [];
+    full.scene.traverse(o => { if (o.isMesh && o.material.name === 'Grass') turf.push(o); });
+    const list = dressing(land);
+    for (const [model,far] of [[full.scene,false],[low.scene,true]]) for (const mesh of dress(T,kit,turf,list,far,{plantCode,patch,seeThrough,leaves})) {
+      // Their places are in the world, the group stands in the middle of the isles.
+      mesh.position.copy(group.position).negate();
+      model.add(mesh);
+    }
     scene.add(group);
-    shown = {group,full:full.scene,low:low.scene,models:[full.scene,low.scene]};
+    shown = {group,full:full.scene,low:low.scene,models:[full.scene,low.scene,kit]};
     state = 'here';
   }
   function prepare() {
@@ -71,7 +153,7 @@ export function placeMist(scene, centre) {
     const resources = new Set();
     for (const model of shown.models) model.traverse(o => {
       if (!o.isMesh) return;
-      resources.add(o.geometry).add(o.material);
+      resources.add(o.isBatchedMesh ? o : o.geometry).add(o.material);
       for (const value of Object.values(o.material)) if (value?.isTexture) resources.add(value);
     });
     for (const r of resources) r.dispose();

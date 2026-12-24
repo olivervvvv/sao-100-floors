@@ -11,7 +11,7 @@
  */
 
 import * as THREE from 'three';
-import { loadModelFromUrl } from '../../shared/models/rig-loader.js';
+import { loadModelFromUrl } from '../../../shared/models/rig-loader.js';
 import { mapToWorld } from '../config/world-data.js';
 import { getTerrainHeight } from '../engine/terrain-collision.js';
 

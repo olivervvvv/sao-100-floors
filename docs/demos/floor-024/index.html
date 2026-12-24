@@ -18,7 +18,7 @@ output {display:block;font-size:.88rem;overflow-wrap:anywhere;white-space:pre-li
 </style>
 <style>
 #summary,dialog b {display:block;white-space:pre-line;color:#ffdb93}
-#clueText {white-space:pre-line}
+#clueText,#heroMessage {white-space:pre-line}
 #clueChoices,#clueSteps {display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.6rem}
 #clueChoices:empty {display:none}
 #clueMeter {position:relative;height:28px;margin:.7rem 0;border-radius:14px;background:#0c1e2a;border:2px solid #5d7d8c;overflow:hidden}
@@ -75,7 +75,7 @@ output.folded{font-size:0}output.folded:after{content:'H 說明';font-size:13px}
 body{user-select:none;-webkit-user-select:none}
 #hp{display:flex;align-items:center;gap:7px;width:218px;margin-top:5px;padding:3px 9px;background:#132933d9;border:1px solid #8babae;color:#dff3ee;font:700 12px/1.3 sans-serif}#hp[hidden]{display:none}
 #quick{position:fixed;left:calc(6% + var(--sl,0px));bottom:calc(6% + 132px);display:flex;flex-wrap:wrap;gap:4px;max-width:46vw;font:700 11px/1.2 sans-serif;pointer-events:none}#quick[hidden]{display:none}
-  #quick b{flex-basis:100%;color:#ffda92;text-shadow:0 1px 2px #000}#quick button{pointer-events:auto;min-height:36px;padding:2px 8px;color:#dff3ee;background:#132933d9;border:1px solid #8babae;border-radius:6px}#quick button.wait{opacity:.55}
+  #quick b{margin-right:100%;white-space:nowrap;padding:2px 8px;color:#ffda92;background:#132933d9;border:1px solid #8babae}#quick b:empty{display:none}#quick button{pointer-events:auto;min-height:36px;padding:2px 8px;color:#dff3ee;background:#132933d9;border:1px solid #8babae;border-radius:6px}#quick button.wait{opacity:.55}
   #lv{display:flex;align-items:center;gap:6px;width:218px;box-sizing:border-box;margin-top:5px;padding:2px 9px;background:#132933d9;border:1px solid #8babae;color:#dff3ee;font:700 11px/1.3 sans-serif}#lv[hidden]{display:none}
 #lv i{flex:1;height:4px;background:#0009}#lv i:after{content:"";display:block;height:100%;background:#7fc8ff;transform-origin:left;transform:scaleX(var(--left,0))}#lv small{font-weight:400;opacity:.8}
 #lv[data-up]{animation:lvup 1.6s ease-out}@keyframes lvup{0%,60%{background:#ffda92;color:#142937}100%{background:#132933d9}}
@@ -120,7 +120,7 @@ body{user-select:none;-webkit-user-select:none}
 @media(pointer:coarse) and (min-height:521px),(max-width:640px) and (min-height:521px){body:has(#hp:not([hidden])) aside{top:140px}}
 @media(pointer:coarse) and (min-height:521px),(max-width:640px) and (min-height:521px){body:has(#lv:not([hidden])) aside{top:136px}body:has(#lv:not([hidden])):has(#hp:not([hidden])) aside{top:167px}}
 @media(min-height:521px) and (max-height:640px){body:has(#lv:not([hidden])) aside{font-size:12px;line-height:1.3;padding:5px 9px}}
-@media(max-height:520px){aside{box-sizing:border-box;left:auto;right:12px;top:68px;max-height:calc(100dvh - 68px - 200px);overflow:auto;max-width:calc(var(--mini-right) - 24px - var(--sr))!important}#inspect{bottom:4%}}
+@media(max-height:520px){aside{box-sizing:border-box;left:auto;right:12px;top:68px;max-height:calc(100dvh - 68px - 186px);overflow:auto;max-width:calc(var(--mini-right) - 24px - var(--sr))!important}#inspect{bottom:4%}}
 @media not all and (pointer:fine) and (hover:hover){
   #combat{inset:auto 0 0 auto;transform:none;display:block}#combat[hidden]{display:none}
   #combat button{position:fixed;width:58px;height:58px;transform:translate(50%,50%)}#combat kbd{display:none}
@@ -135,9 +135,25 @@ body{user-select:none;-webkit-user-select:none}
 html.gp-busy body>*:not(canvas):not(.gp-preview):not(.gp-flash){visibility:hidden!important}
 html.xmas-still body>*:not(canvas){display:none!important}
 .round.gp-desk{width:44px;height:44px;background:#132933f2;border-color:#8babae}
-.gp-phone{position:fixed;z-index:2;right:26px;bottom:318px;width:40px;height:40px;display:none}
-@media not all and (pointer:fine) and (hover:hover){.gp-phone{display:grid}.gp-desk{display:none}}
-@media(max-height:520px) and (pointer:coarse){.gp-phone{right:20px;bottom:206px}}
+.gp-phone{position:fixed;z-index:2;right:26px;bottom:318px;width:40px;height:40px}
+/* On an upright phone the camera leaves the prompt its place, and the prompt stays in the column right of the quest box. */
+@media(pointer:coarse) and (min-height:521px) and (max-width:640px){.gp-phone{right:90px;bottom:262px}}
+@media(pointer:coarse) and (min-height:521px) and (max-height:900px) and (max-width:640px){#inspect{box-sizing:border-box;max-width:calc(150px - 6vw)}}
+/* On a low screen the step to do and what just happened come first in the quest box; the weather takes what is left. */
+@media(max-height:520px){aside{display:flex;flex-direction:column;font-size:13px;line-height:1.3;padding:4px 9px}aside>*{flex:none}aside>strong{display:none}#board,#crossing{order:1;font-size:12px}
+  #clueDialog{max-width:min(92vw,40rem);padding:.6rem 1rem;line-height:1.4}#clueDialog h2{margin:0;font-size:1.2rem}#clueDialog p{margin:.5rem 0}#clueDialog button{padding:.5rem .8rem;min-height:44px}#clueClose{margin-top:.4rem}}
+/* Up to 430px the top row and the name of the hero share one line. */
+@media(max-width:430px){nav{gap:4px}#hero{padding-inline:8px}}
+/* One button at a time. The shared styles come after these, so the hiding names both classes. */
+.gp-button.gp-phone{display:none}
+@media not all and (pointer:fine) and (hover:hover){.gp-button.gp-phone{display:grid}.round.gp-desk{display:none}}
+/* A phone on its side: the photo button goes under the minimap, clear of the quest box. The box takes the room down to the guard
+   key (186px from the foot) in whole lines, small type, so the last line is never cut; more text than that scrolls. */
+@media(max-height:520px) and (pointer:coarse){
+  :root:not([data-hud=shared]) .gp-phone{right:calc(var(--mini-right) + 20px);top:102px;bottom:auto;margin:var(--st) var(--sr) 0 0}
+  :root:not([data-hud=shared]) aside{--row:16px;padding:3px 9px 0;font-size:12px;line-height:var(--row);max-height:calc(100dvh - 259px - var(--st) - var(--sb));
+    max-height:calc(round(down,100dvh - 259px - var(--st) - var(--sb),var(--row)) + 5px);overscroll-behavior:contain;touch-action:pan-y;pointer-events:auto}
+  :root:not([data-hud=shared]) aside :is(strong,div,#board){font-size:inherit;line-height:inherit;margin:0;padding:0}}
 @media(max-height:520px) and (pointer:coarse){#combat [data-act=dash]{right:152px;bottom:98px}#combat [data-act=main]{right:104px;bottom:143px}
   #combat [data-act=guard]{right:38px;bottom:152px}#combat [data-act=burst]{right:222px;bottom:62px}
   body:has(#combat:not([hidden])) #inspect{right:262px;bottom:4%}}
@@ -167,9 +183,27 @@ body:has(#menu[open])>:not(canvas):not(#menu){visibility:hidden}
 /* ?hud=shared: the shared interface covers the picture at z-index 40. What it lacks stands above it, the rest of ours goes. */
 [data-hud=shared] :is(#hp,#fx,#stick,#hero,#combat,#inspect,#minimap,#openMap,#openBook,#switch,.th-stats,.th-jump,.no-hp .th-hp){display:none}
 [data-hud=shared] :is(nav,header,aside){z-index:41}
-[data-hud=shared] nav{left:72px;right:auto;top:13px}
-[data-hud=shared] body>header{left:126px;top:13px;pointer-events:none}
-[data-hud=shared] aside{inset:68px auto auto 12px;max-width:min(300px,100vw - 170px)!important}
+/* The shared minimap, bar of health and party hold the two upper corners: our place and level go under the bar, the quest box under them,
+   sound, menu and camera right of the minimap. The shared menu button only sends ui.back, which does nothing here, so ours stays. */
+[data-hud=shared] .th-menu{display:none}
+[data-hud=shared] nav{left:122px;right:auto;top:36px}
+[data-hud=shared] body>header{left:14px;top:150px;pointer-events:none}
+[data-hud=shared] #lv{width:158px}
+[data-hud=shared] aside{inset:210px auto auto 12px!important;max-width:min(300px,100vw - 170px)!important;font-size:13px;line-height:1.35}
+[data-hud=shared] aside #board{font-size:inherit}
+[data-hud=shared] .gp-button{z-index:41}
+[data-hud=shared] .round.gp-desk{position:fixed;left:230px;top:36px}
+/* Upright: the step to do comes first here too, and the box ends, in whole lines, above the prompt beside the hero. */
+@media(pointer:coarse) and (min-height:521px) and (max-width:640px){[data-hud=shared] #quick{left:calc(14px + var(--sl));bottom:calc(60px + var(--sb));max-width:98px}
+  [data-hud=shared] .gp-button.gp-phone{left:230px;right:auto;top:38px;bottom:auto;margin:var(--st) 0 0 var(--sl)}
+  [data-hud=shared] aside{display:flex;flex-direction:column;padding:4px 9px;line-height:18px;max-height:max(118px,100dvh - 564px);max-height:calc(round(down,max(108px,100dvh - 574px),18px) + 10px);overflow:hidden}
+  [data-hud=shared] aside>*{flex:none}[data-hud=shared] aside>strong{display:none}[data-hud=shared] :is(#board,#crossing){order:1}}
+/* On a low screen all of it stands in one row between the minimap and the party. */
+@media(max-height:520px){
+  [data-hud=shared] body>header{left:178px;top:10px}
+  [data-hud=shared] nav{flex-direction:column;gap:6px;top:10px}
+  [data-hud=shared] .gp-button.gp-phone,[data-hud=shared] .round.gp-desk{left:346px;right:auto;top:10px;bottom:auto;margin:var(--st) 0 0 var(--sl)}
+  [data-hud=shared] aside{inset:10px calc(74px + var(--sr)) auto calc(396px + var(--sl))!important;margin:var(--st) 0 0;max-width:none!important;max-height:103px;padding:3px 9px;font-size:12px;line-height:16px;overflow:hidden}}
 [data-hud=shared] output{left:16px;right:auto}
 @media (pointer:fine) and (hover:hover){[data-hud=shared] :is(.th-zone,.th-stick){display:none}}
 </style>
@@ -181,7 +215,7 @@ body:has(#menu[open])>:not(canvas):not(#menu){visibility:hidden}
 <button class="round" id="openMenu" aria-label="開啟選單"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
 <button class="round" id="switch" aria-label="切換主角"><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="3"/><path d="M3 20q0-10 13-6m1-11 4 4-4 4m-2-4h6"/></svg></button></nav>
 <aside><strong>24F　／　湖岸調查</strong><div id="board"></div><div id="crossing"></div><div id="summary"></div><div id="heroMessage" role="status"></div><button hidden id="reset">用本次進度取代損壞存檔</button></aside>
-<div id="foes"></div><div id="hits"></div><div hidden id="combo"><b></b>連擊<i></i></div><div hidden id="combat"><button data-act="dash"></button><button data-act="main"></button><button data-act="guard"></button><button data-act="burst"></button><button data-act="attack">攻擊</button><button data-act="dodge">閃避</button></div><div hidden id="skillName"></div><div hidden id="quick"><b></b></div>
+<div id="foes"></div><div id="hits"></div><div hidden id="combo"><b></b>連擊<i></i></div><div hidden id="combat"><button data-act="dash"></button><button data-act="main"></button><button data-act="guard"></button><button data-act="burst"></button><button data-act="attack">攻擊</button><button data-act="dodge">翻滾</button></div><div hidden id="skillName"></div><div hidden id="quick"><b></b></div>
 <button hidden id="inspect"></button><output aria-live="polite">正在載入湖岸…</output>
 <dialog id="clueDialog" aria-labelledby="clue">
   <img id="cluePortrait" hidden alt="" width="64" height="64"><h2 id="clue"></h2><div id="clueCards"></div><p id="clueText"></p><b id="clueNote"></b>

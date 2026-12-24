@@ -1,6 +1,8 @@
 // How fast and where the player goes, and which way the body looks. No DOM and no Three.js here.
 export const speeds = {walk:2.8,run:6,combat:{forward:3.2,side:2.8,back:2.2}};
-export const dodge = {length:3.2,steps:24,cooldown:42,safe:[3,14]};
+// The dodge is a roll. Nothing hurts during it, and .35 s pass from one to the next in which it can be hit.
+// wading: the share of the way it goes in the flooded chamber, the second phase of the guardian.
+export const dodge = {length:3.6,steps:30,cooldown:51,safe:[0,29],wading:.75};
 const runFrom = .92, runUntil = .85, gain = 1/.15; // a stick pushed this far runs; full speed is reached within 0.15 s
 
 export const near = (a,b) => Math.atan2(Math.sin(a-b),Math.cos(a-b));
@@ -15,7 +17,7 @@ export function fencingSpeed(angle) {
   return 1/Math.hypot(f/(f > 0 ? forward : back),r/side);
 }
 // The dodge starts fast and runs out, and always covers the same ground.
-export const dodgeStep = age => { const at = k => k*(1.5-.5*k); return dodge.length*(at((age+1)/dodge.steps)-at(age/dodge.steps)); };
+export const dodgeStep = age => { const at = k => k*(1.7-.7*k); return dodge.length*(at((age+1)/dodge.steps)-at(age/dodge.steps)); };
 
 export function createMover() {
   let vx = 0, vz = 0, pushed = false;

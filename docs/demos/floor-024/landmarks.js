@@ -1,8 +1,9 @@
 import * as T from 'three';
 
 import { loadTree } from './foliage.js';
+import { lodFile } from './npcs.js';
 
-export function landmarks(scene, world, land, harbor) {
+export function landmarks(scene, world, land, harbor, level, afar) {
   const sluice = world.zones.find(zone => zone.id === 'old-sluice').center;
   // Sluice tower blockout, 96.8 m to the tip: shaft, gallery and copper cap. It is a landmark for afar only: its 16 m footing
   // covers the end of the causeway and the control desk, so within 160 m the LOD draws nothing (a flat gray wall otherwise).
@@ -20,8 +21,8 @@ export function landmarks(scene, world, land, harbor) {
 
   // Duel island — 大樹小島 (canon: small island with large tree, SAO wiki).
   const [x,y] = land.islands.find(i => i.ring).spots.tree.center;
-  loadTree(scene,x,-y);
-  for (const {center:[x,y]} of land.props.filter(p => p.kind === 'willow')) loadTree(scene,x,-y,'willow.glb');
+  loadTree(scene,x,-y,lodFile('tree.glb',level),afar);
+  for (const {center:[x,y]} of land.props.filter(p => p.kind === 'willow')) loadTree(scene,x,-y,lodFile('willow.glb',level),afar);
   const lamps3d = [[-430.9,3.25,-2.9,9],[x-1,4.2,-y-3,14],[4,4,2.5,14]].map(([x,y,z,range]) => {
     const lamp = new T.PointLight(0xffb469,0,range,1.6);
     lamp.position.set(x,y,z);

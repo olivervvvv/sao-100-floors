@@ -132,7 +132,7 @@ export const heroes = {
         {at:28,twist:48,lean:-5,hips:[.07,-.01],hand:[.34,-.06,1.68],blade:[.2,-.4,.89]},
         {at:42,twist:44,lean:-3,hips:[.04,-.03],hand:[.26,-.1,1.64],blade:[-.15,-.5,.85],left:[.3,0]}
       ],settle:[{at:10,twist:20,hand:[.34,.04,1.36],blade:[.5,-.3,.8]},{at:26,...guard}]},
-      {id:'guard',slot:'guard',name:'格擋',guard:true,factor:.3,parry:10},
+      {id:'guard',slot:'guard',name:'格擋',guard:true,factor:.3,parry:18},
       // Four level cuts, right, left, right, left, each on a step. The light draws one side of a square for each.
       // A main skill since the floor owner's play test: the burst wants a finisher with a cut-in, see howling_octave below.
       {id:'horizontal_square',slot:'main',starter:true,name:'水平四方斬',windup:18,active:42,recover:15,foot:[[0,'right'],[25,'left'],[36,'right'],[46,'left']],then:0,mark:'square',
@@ -245,7 +245,7 @@ export const heroes = {
         {at:12,twist:48,lean:24,hips:[.12,-.23],hand:[.81,.08,1.02],blade:[1,0,0]},
         {at:26,twist:30,lean:12,hips:[.06,-.15],hand:[.54,.14,1.12],blade:[.98,-.04,.1],right:[.54,0]}
       ],settle:[{at:26,...garde}]},
-      {id:'parry',slot:'guard',name:'架開',guard:true,factor:.5,parry:15},
+      {id:'parry',slot:'guard',name:'架開',guard:true,factor:.5,parry:22},
       // Eight thrusts at the points of a star, the last one deep.
       {id:'star_splash',slot:'burst',name:'星屑飛濺',windup:16,active:57,recover:36,foot:[[0,'right'],[31,'left'],[61,'right']],thrust:true,then:0,fixed:true,mark:'star',
         damage:[540,540,540,540,540,540,540,1620],hits:[[16,20],[23,27],[30,34],[37,41],[44,48],[51,55],[58,62],[68,73]],stop:[2,2,2,2,2,2,2,9],
@@ -301,9 +301,9 @@ export const yard = {center:[112,34],size:[12,10],near:3,leave:1};
 // a skill `hit` for each hit, T nothing. A press waits up to `wait` steps for its turn.
 export const slots = ['dash','main','guard','burst'];
 export const shielded = 30; // steps after a blow in which no monster hurts the player again
-export const skillRules = {cooldown:[360,240,60,0],wait:24,energy:{full:100,rate:.0054,hit:1,parry:15},
+export const skillRules = {cooldown:[360,240,30,0],wait:24,energy:{full:100,rate:.0054,hit:1,parry:15},
   // Half the angle a guard covers, the share of the speed while it is up, and how far a blow pushes back, stopped or not.
-  arc:70,pace:.4,pushed:{guard:.15,hit:.8},flinch:12,
+  arc:110,pace:.4,pushed:{guard:.15,hit:.8},flinch:12,
   // Q goes for a target this close to the way the stick points, in degrees.
   aim:35};
 

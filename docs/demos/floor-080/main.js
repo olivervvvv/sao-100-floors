@@ -1150,7 +1150,7 @@ const spawnPoints = {
   gate:    { pos: [0, EYE_H + 0.5, 1038], yaw: Math.PI },
   walkway: { pos: [976.4, 6.0 + EYE_H + 0.5, 343.4], yaw: -(700.0 / 2.0) / 1035.0 },
   cistern: { pos: [-310.0, 0.6 + EYE_H + 0.5, 0.0], yaw: Math.PI / 2 },
-  ramp:    { pos: [0.0, EYE_H + 0.5, -516.5], yaw: -Math.PI * 0.65 },
+  ramp:    { pos: [0.0, EYE_H + 0.5, -516.5], yaw: -Math.PI / 2 }, // 朝東，順著坡道往上
 };
 
 function syncSpawnPointsFromRuntime() {
@@ -1166,7 +1166,7 @@ function syncSpawnPointsFromRuntime() {
   };
   spawnPoints.ramp = {
     pos: [z.gearwork.x, z.gearwork.floorZ + EYE_H + 0.5, -(z.gearwork.y - z.gearwork.r - 3.5)],
-    yaw: -Math.PI * 0.65,
+    yaw: -Math.PI / 2,
   };
 }
 
@@ -1375,6 +1375,8 @@ let windClock = 0.0;
 function teleportWalk(key) {
   const sp = spawnPoints[key];
   if (!sp) return;
+  // 開場的固定機位每幀會蓋掉視角，傳送後要先停掉，不然每個傳送點都朝同一個方向
+  stopHeroBreathing();
   if (mode !== "walk") setMode("walk");
   player.pos.set(sp.pos[0], sp.pos[1], sp.pos[2]);
   player.velY = 0;
@@ -1455,8 +1457,6 @@ function tryLadderInteract() {
     player.pos.set(0.0, 0.15 + EYE_H + 0.25, -bl.ladderY);
     player.velY = 0;
     showToast("已沿維修爬梯返回「星穹觀測懸橋」", "rgba(32, 95, 140, 0.92)");
-  } else {
-    showToast("這裡沒有可以攀爬的東西", "rgba(180, 95, 40, 0.92)");
   }
 }
 

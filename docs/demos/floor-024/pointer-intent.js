@@ -20,11 +20,13 @@ export function createIntent({ send, look, later }) {
     for (const stop of p.timers) stop();
     end(p,'cancel');
   }
-  function move(x, y) {
+  function move(x, y, time) {
     const p = press;
     if (!p) return;
     const dx = x-p.x, dy = y-p.y;
-    if (Math.hypot(dx,dy) < (p.turning ? 1e-3 : reach)) return;
+    // A small shake turns the camera only once the press itself, by its time stamps, has been held too long for a click.
+    const holding = p.turning || p.held && !(time-p.time <= confirm);
+    if (Math.hypot(dx,dy) < (holding ? 1e-3 : reach)) return;
     if (!p.turning) {
       p.turning = true;
       end(p,'cancel');
@@ -36,20 +38,26 @@ export function createIntent({ send, look, later }) {
   return {
     down(x, y, time) {
       cancel();
-      const p = press = {x,y,time,attack:'new',turning:false};
+      const p = press = {x,y,time,attack:'new',turning:false,held:false};
       p.timers = [
         later(() => { if (p.attack === 'new') start(p); },raise),
-        later(() => { p.turning = true; end(p,'cancel'); },confirm+1)
+        later(() => {
+          p.held = true;
+          const lost = p.attack === 'raised';
+          end(p,'cancel');
+          if (lost) p.attack = 'lowered';
+        },confirm+1)
       ];
     },
     move,
     up(x, y, time) {
-      move(x,y);
+      move(x,y,time);
       const p = press;
       if (!p) return;
       // Events can run before a late timer, so the time stamps decide.
       if (time-p.time > confirm) return cancel();
-      if (p.attack === 'new') start(p);
+      // After a stall the timer may have lowered the arm of a click that was short after all.
+      if (p.attack === 'new' || p.attack === 'lowered') start(p);
       end(p,'stop');
       cancel();
     },

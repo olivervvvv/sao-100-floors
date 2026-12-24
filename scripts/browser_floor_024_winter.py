@@ -97,10 +97,18 @@ def run(opened):
       mine.forEach((o, i) => { o.visible = was[i]; });
       return [whole[2] - bare[2], whole[2]];
     }"""
+    # The townspeople walk on between the two frames and one of them weighs as much as the mast, so they are sent out of sight first.
+    EMPTY = """() => {
+      const {townLife:town} = test24, away = w => Object.assign(w,{x:9000,y:9000});
+      town.crowd.update = () => {}; town.crowd.recycle = () => false;
+      town.crowd.members.forEach(away);
+      town.people.forEach(p => { p.walker.update = () => {}; away(p.walker); });
+    }"""
     for level, most in (("phone", 50000), ("laptop", 120000)):
         with opened(**PHONE) as page:
             load(page, "?review&winter=preview&quality=" + level, 22)
             page.wait_for_timeout(1500)
+            page.evaluate(EMPTY)
             for at, look, stand in (((-11, 2.5, -11), (-16, 3.2, -17), (-9, -9)), ((-4, 4, -4), (-16, 3, -17), (-5, -5)), ((0, 4.5, 14), (0, 4, -14), (0, 12)), ((-12, 3.5, 18), (-14, 1.5, 36), (-12, 18)), ((97, 3.6, -50), (97.5, 2, -66), (97, -50))):
                 page.evaluate(f"test24.teleport({stand[0]},{stand[1]})")
                 page.evaluate(f"window.shotCamera=[{list(at)},{list(look)}]")

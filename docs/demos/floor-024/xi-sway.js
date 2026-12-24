@@ -28,14 +28,36 @@ export function createSway(root, solids, calm, own = kinds) {
   const left = new T.Vector3(1,0,0).applyQuaternion(built), front = new T.Vector3(0,0,1).applyQuaternion(built);
   const chestward = chest.getWorldQuaternion(new T.Quaternion()).invert();
   for (const {links} of chains) for (const {bone,axis,own} of links) own.copy(axis).applyQuaternion(bone.getWorldQuaternion(swing)).applyQuaternion(chestward);
-  let fresh = true;
+  let fresh = true, over = null, rise = () => 0;
   return {
+    // Head over heels a chain keeps to its built way as far as `widest` lets it, and off the ground at this height. null: upright again.
+    // slope: how much higher the ground is at a point [x, z] of the world.
+    // Call it once the body has its pose: what would lie under the ground is laid upon it.
+    tumble(ground, slope = () => 0) {
+      over = ground;
+      rise = slope;
+      if (ground === null) return;
+      root.updateWorldMatrix(true,true);
+      for (const {links} of chains) for (const {bone,size,axis} of links) {
+        bone.parent.matrixWorld.decompose(next,parent,near);
+        head.copy(bone.position).applyMatrix4(bone.parent.matrixWorld);
+        way.copy(axis).applyQuaternion(swing.copy(parent).multiply(bone.quaternion));
+        const least = ground+rise(head.x+way.x*size,head.z+way.z*size)+.09-head.y-way.y*size;
+        if (least > 0) {
+          next.copy(way).multiplyScalar(size);
+          next.y += least;
+          swing.setFromUnitVectors(way,next.normalize());
+          bone.quaternion.premultiply(parent.clone().invert().multiply(swing).multiply(parent));
+        }
+        bone.updateMatrixWorld(true);
+      }
+    },
     reset() { fresh = true; },
     step() {
       root.updateWorldMatrix(true,true);
       const jump = fresh || last.distanceTo(head.setFromMatrixPosition(root.matrixWorld)) > .6;
       // Most of the air goes along with her, or a walk would blow the cape out flat.
-      shift.setFromMatrixPosition(root.matrixWorld).sub(last).multiplyScalar(.7);
+      shift.setFromMatrixPosition(root.matrixWorld).sub(last).multiplyScalar(over === null ? .7 : 0);
       last.setFromMatrixPosition(root.matrixWorld);
       fresh = false;
       for (const {links,hold,drag,fall,widest,up,turn,right,ahead} of chains) for (const {bone,rest,size,axis,own,hung,tail,old} of links) {
@@ -45,6 +67,7 @@ export function createSway(root, solids, calm, own = kinds) {
         if (jump) { tail.copy(head).addScaledVector(way,size); old.copy(tail); }
         next.copy(tail).sub(old).multiplyScalar(1-drag).addScaledVector(shift,drag).add(tail).addScaledVector(way,hold);
         next.y -= fall;
+        if (over !== null) next.y = Math.max(next.y,over+rise(next.x,next.z)+.02);
         pushed.set(0,0,0);
         for (const [a,b,radius] of solids) {
           limb.start.setFromMatrixPosition(a.matrixWorld);
@@ -64,12 +87,12 @@ export function createSway(root, solids, calm, own = kinds) {
           swing.setFromUnitVectors(way,next);
         }
         const lifted = down.angleTo(next), high = up*Math.PI/180;
-        if (lifted > high) {
+        if (over === null && lifted > high) {
           next.copy(down).applyQuaternion(swing.setFromUnitVectors(down,next).slerp(still,1-high/lifted));
           swing.setFromUnitVectors(way,next);
         }
         // The cape stays outside the line of her shoulder.
-        if (right !== undefined) {
+        if (over === null && right !== undefined) {
           near.copy(own).applyQuaternion(chest.getWorldQuaternion(swing));
           aside.copy(left).applyQuaternion(swing);
           next.addScaledVector(aside,Math.max(0,near.dot(aside)-right-next.dot(aside)));

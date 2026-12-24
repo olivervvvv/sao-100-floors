@@ -87,12 +87,15 @@ ${bed.declare}` + shader.fragmentShader.replace('#include <color_fragment>',`#in
       ${bed.blend}
       #include <opaque_fragment>`);
   };
-  for (const [x,z,w,d,segments] of [[-430,8,32,32,80],[-1723,0,2554,6000,1],
+  // Only the water round the harbour quay has real waves. Seen from afar it is flat like the rest.
+  let swell, still;
+  for (const [x,z,w,d,segments] of [[-430,8,32,32,32],[-430,8,32,32,1],[-1723,0,2554,6000,1],
     [1293,0,3414,6000,1],[-430,-1504,32,2992,1],[-430,1512,32,2976,1]]) {
     const mesh = new T.Mesh(new T.PlaneGeometry(w,d,segments,segments).rotateX(-Math.PI/2),water);
     mesh.position.set(x,0,z);
     mesh.receiveShadow = true;
     scene.add(mesh);
+    if (x === -430 && z === 8) { if (segments > 1) swell = mesh; else still = mesh; }
   }
   function updateWater(t,wind,sun,hours) {
     time.value=t;
@@ -100,5 +103,5 @@ ${bed.declare}` + shader.fragmentShader.replace('#include <color_fragment>',`#in
     light.value.subVectors(sun.position,sun.target.position).normalize();
     dusk.value=hours<6 || hours>=18 ? 1 : 0;
   }
-  return {water,updateWater};
+  return {water,updateWater,swell,still};
 }

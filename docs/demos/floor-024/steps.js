@@ -17,10 +17,17 @@ export function materialOf(zone, road, height, snow = false) {
 
 // `play(id, {pitch,gain})`. Call `update` every frame with where the player stands and whether he is on the ground and free to walk.
 export function createFootsteps({play, random = Math.random}) {
-  let last = null, walked = 0, variant = 0;
+  let last = null, walked = 0, variant = 0, material = 'stone';
   return {
+    // What is under the feet now, and a hand, a back or a foot that comes down on it in a roll.
+    get material() { return material; },
+    touch(gain, pitch) {
+      variant = (variant+1)%3;
+      play('footstep-'+material+'-'+(variant+1),{pitch,gain});
+    },
     update({x,z,height,zone,road,walking,snow}, dt) {
       const prev = last;
+      material = materialOf(zone,road,height,snow);
       last = [x,z];
       if (!prev || !walking || !dt) { walked = 0; return; }
       const moved = Math.hypot(x-prev[0],z-prev[1]);
@@ -32,7 +39,7 @@ export function createFootsteps({play, random = Math.random}) {
       walked = 0;
       // Never the same variant twice in a row, and the pitch moves with the pace by no more than 5%.
       variant = (variant+1+Math.floor(random()*2))%3;
-      play('footstep-'+materialOf(zone,road,height,snow)+'-'+(variant+1),{pitch:1+Math.max(-.05,Math.min(.05,(speed-3)*.02)),gain:running ? 1 : .8});
+      play('footstep-'+material+'-'+(variant+1),{pitch:1+Math.max(-.05,Math.min(.05,(speed-3)*.02)),gain:running ? 1 : .8});
     }
   };
 }

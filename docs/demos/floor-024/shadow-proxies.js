@@ -55,6 +55,20 @@ function guard() {
   ];
 }
 
+// The same shapes as a statue seen from afar, in the mean colours of the models. The parts of the guard (legs, boots, coat, neck, hat, arms, pouch, shield) are in the order of guard().
+const tones = {gate:[[0x7a756e,4]],guard:[[0x3b2824,2],[0x4a2c26,2],[0x5c322c,1],[0xb08468,1],[0x6a4234,1],[0xa67a66,2],[0x4a2c22,1],[0x5c322c,1]]};
+export function farShape(name) {
+  const parts = {gate,guard}[name](), tint = new T.Color(), list = tones[name].flatMap(([tone,count]) => Array(count).fill(tone));
+  parts.forEach((part,i) => {
+    tint.setHex(list[i] ?? list.at(-1));
+    part.setAttribute('color',new T.Float32BufferAttribute(Array.from({length:part.attributes.position.count},() => tint.toArray()).flat(),3));
+  });
+  const mesh = new T.Mesh(mergeGeometries(parts),new T.MeshStandardMaterial({vertexColors:true,roughness:.8}));
+  mesh.name = name+' from afar';
+  mesh.visible = false;
+  return mesh;
+}
+
 // Seen only by the light. Hiding the mesh would hide its shadow too, so it draws without leaving a trace.
 export function shadowProxy(name) {
   const mesh = new T.Mesh(mergeGeometries({gate,guard}[name]()),new T.MeshBasicMaterial({colorWrite:false,depthWrite:false}));

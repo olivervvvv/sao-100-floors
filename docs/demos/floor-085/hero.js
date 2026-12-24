@@ -4,6 +4,7 @@ import * as T from '../floor-041/three.module.min.js';
 import { getSmartGltfLoader } from '../floor-001/glb-rig-loader.js';
 import { heroes as fighters } from '../floor-024/combat-data.js';
 import { gaits, createGait } from '../floor-024/gait.js';
+import { gaitMode, topOf, longRun, stepLength } from './pace.js';
 import { createPoser } from '../floor-024/poses.js';
 import { begin, lengthOf, poseAt } from '../floor-024/moves.js';
 import * as kirito from '../floor-024/kirito.js';
@@ -55,7 +56,7 @@ async function loadOne(entry, low) {
   const sword = part('Sword_'), scabbard = part('Scabbard_');
   if (scabbard) poser.sheath.add(scabbard);
   if (sword) poser.grip.add(sword);
-  return { entry, holder, group, body, spec, poser, sword, scabbard, gait: createGait(gaits[entry.id]), ready: begin(spec.draw, { ...spec.ready, twist: 0, lean: 0, hand: [0.1, 0.27, 0.92], blade: [0.2, 0.1, -1] }) };
+  return { entry, holder, group, body, spec, poser, sword, scabbard, gait: createGait(longRun(gaits[entry.id])), ready: begin(spec.draw, { ...spec.ready, twist: 0, lean: 0, hand: [0.1, 0.27, 0.92], blade: [0.2, 0.1, -1] }) };
 }
 
 // player：第 85 層的玩家 Group（world.js 設定位置與 rotation.y = -yaw）
@@ -99,14 +100,17 @@ export async function createHero(player, { low = false, prefer = 'kirito' } = {}
       const m = (sk && cur.spec.skills.find((x) => x.id === sk.move && x.path)) || (kind ? moves[moves.length - 1] : moves[combo++ % Math.min(3, moves.length)]);
       move = begin(m, cur.spec.ready); moveT = 0;
     },
+    stepLength: (speed) => stepLength(longRun(gaits[cur.entry.id]), speed),
     dodge() { spin = 0.35; move = null; },
-    // 每幀：dt 秒；run 是否奔跑；fighting 是否接戰中（拔劍架勢）
-    update(dt, { time = 0, run = false, fighting = false } = {}) {
+    // 每幀：dt 秒；走或跑看實際速度（pace.js）；fighting 是否接戰中（拔劍架勢）
+    update(dt, { time = 0, fighting = false } = {}) {
       if (!cur || dt <= 0) return;
       const b = bodyOf();
-      const vx = last ? (b.x - last.x) / dt : 0, vz = last ? (b.z - last.z) / dt : 0; last = b;
-      const mode = spin > 0 ? 'dodge' : fighting || move ? 'combat' : Math.hypot(vx, vz) > 9 || run ? 'run' : 'walk';
-      cur.gait.step({ ...b, vx, vz, mode, top: mode === 'run' ? 18 : 7 }, dt);
+      const from = last || b, vx = (b.x - from.x) / dt, vz = (b.z - from.z) / dt; last = b;
+      const mode = spin > 0 ? 'dodge' : fighting || move ? 'combat' : gaitMode(Math.hypot(vx, vz));
+      // 一幀移動太多時步態會當成瞬移而重來（手機幀率低時腿會停住），所以拆成小段；真的傳送才整段重來
+      const gone = Math.hypot(b.x - from.x, b.z - from.z), n = gone < 3 ? Math.ceil(gone / 0.25) || 1 : 1;
+      for (let i = 1; i <= n; i++) { const k = i / n - 1; cur.gait.step({ ...b, x: b.x + (b.x - from.x) * k, y: b.y + (b.y - from.y) * k, z: b.z + (b.z - from.z) * k, vx, vz, mode, top: topOf(mode) }, dt / n); }
       const stance = cur.gait.pose();
       let sword = null, arms = 0;
       if (move) {

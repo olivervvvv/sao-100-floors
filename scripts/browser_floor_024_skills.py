@@ -29,6 +29,16 @@ DASH = dict(kirito=5,asuna=6)
 DRILL = (109.5,-37)
 
 
+# Passers-by who walk into the picture during a skill are drawn too and are no part of it: they wait far away.
+ALONE = """() => {
+  const {crowd, people} = test24.townLife, away = w => Object.assign(w,{x:test24.player.x+900,y:-test24.player.z});
+  crowd.update = () => {};
+  crowd.recycle = () => false;
+  crowd.members.forEach(away);
+  people.forEach(p => { p.walker.update = () => {}; away(p.walker); });
+}"""
+
+
 def leaps(page, hero):
     """How far Q goes: free, up to a target, up to a wall and up to the water."""
     go = """([x,z,dx,dz]) => { test24.teleport(x,z); test24.face(0); lean(0,0); ready(); test24.teleport(x,z); tick(2); lean(dx,dz); send('dash'); tick(); lean(0,0); return follow(); }"""
@@ -146,6 +156,7 @@ def first(session):
             page.wait_for_function("id => test24.fight.probe().id === id",arg=hero,timeout=60000)
             page.evaluate(STEPS)
             page.evaluate(KIT)
+            page.evaluate(ALONE)
             skills = page.evaluate("async hero => (window.all = (await import('./combat-data.js')).heroes[hero].skills).map(s => s.id)",hero)
             page.evaluate("([x,z]) => { put(x,z); tick(30,() => {},true); }",spot(1.8,pi))
             rows = []

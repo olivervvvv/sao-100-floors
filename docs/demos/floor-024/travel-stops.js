@@ -8,7 +8,7 @@ const platform = 1924, rise = .8+(3-.8)*(platform-1468)/(2380-1468);
 export const stops = [
   {id:'channel-causeway',name:'側渠堤道',stone:[1.6,platform],arrive:[0,platform],level:+rise.toFixed(2),yaw:-1.57,open:true,stop:true},
   // The hall of the lock chamber, at the stone the floor guardian's fight starts from.
-  {id:'bellback-arena',name:'閘室入口',stone:chamber.props[0].center,arrive:[chamber.props[0].center[0]+1.8,chamber.props[0].center[1]-1],level:floor,yaw:-2.16,open:true,stop:true},
+  {id:'bellback-arena',name:'閘室入口',stone:chamber.props[0].center,arrive:[chamber.props[0].center[0]+2.3,chamber.props[0].center[1]-.8],level:floor,yaw:-1.64,open:true,stop:true},
   // Life-skill teachers and stations, so testers can try each minigame (?travel=all opens them).
   {id:'life-herbalist',name:'葛芸炭爐',stone:[-28,100],arrive:[-28,99],level:.8,yaw:0,open:true,stop:true},
   {id:'life-herbs',name:'白縫葉採集點',stone:[0.5,133],arrive:[0.5,132],level:.8,yaw:0,open:true,stop:true},

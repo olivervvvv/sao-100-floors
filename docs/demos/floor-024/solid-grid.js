@@ -67,5 +67,31 @@ export function createSolidGrid(meshes, cell = 4) {
     return best;
   }
 
-  return {cast, covers: mesh => taken.has(mesh), get triangles() { return total; }};
+  // Whether anything stands between two points. Walks the cells under the line and stops at the first triangle.
+  function blocked(ax, ay, az, bx, by, bz) {
+    query++;
+    const dx = bx-ax, dy = by-ay, dz = bz-az, sx = Math.sign(dx), sz = Math.sign(dz), ex = Math.floor(bx/cell), ez = Math.floor(bz/cell);
+    let ix = Math.floor(ax/cell), iz = Math.floor(az/cell);
+    let tx = sx ? ((ix+(sx > 0))*cell-ax)/dx : Infinity, tz = sz ? ((iz+(sz > 0))*cell-az)/dz : Infinity;
+    for (let left=Math.abs(ex-ix)+Math.abs(ez-iz);left>=0;left--) {
+      for (const t of cells.get(key(ix,iz)) ?? []) {
+        if (stamp[t] === query) continue;
+        stamp[t] = query;
+        const o = t*9, px = ax-v[o], py = ay-v[o+1], pz = az-v[o+2];
+        const e1x = v[o+3]-v[o], e1y = v[o+4]-v[o+1], e1z = v[o+5]-v[o+2], e2x = v[o+6]-v[o], e2y = v[o+7]-v[o+1], e2z = v[o+8]-v[o+2];
+        const hx = dy*e2z-dz*e2y, hy = dz*e2x-dx*e2z, hz = dx*e2y-dy*e2x, a = e1x*hx+e1y*hy+e1z*hz;
+        if (Math.abs(a) < 1e-9) continue;
+        const u = (px*hx+py*hy+pz*hz)/a;
+        if (u < 0 || u > 1) continue;
+        const qx = py*e1z-pz*e1y, qy = pz*e1x-px*e1z, qz = px*e1y-py*e1x, w = (dx*qx+dy*qy+dz*qz)/a;
+        if (w < 0 || u+w > 1) continue;
+        const d = (e2x*qx+e2y*qy+e2z*qz)/a;
+        if (d > 0 && d < 1) return true;
+      }
+      if (tx < tz) { ix += sx; tx += cell/Math.abs(dx); } else { iz += sz; tz += cell/Math.abs(dz); }
+    }
+    return false;
+  }
+
+  return {cast, blocked, covers: mesh => taken.has(mesh), get triangles() { return total; }};
 }

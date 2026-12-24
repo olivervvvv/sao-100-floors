@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createLand } from '../docs/demos/floor-024/land.js';
 import { createCity, inside } from '../docs/demos/floor-024/city-map.js';
-import { mapData } from '../docs/demos/floor-024/map-state.js';
+import { mapData, distanceToLine } from '../docs/demos/floor-024/map-state.js';
 import { slide, footing } from '../docs/demos/floor-024/walk.js';
 import { field, floor, platform, waters, basinBed, depth, toMap, shapes, sides, walls, barriers, bells, logs, torches, arena, pillars } from '../docs/demos/floor-024/chamber-plan.js';
 
@@ -63,9 +63,15 @@ test('ten steps of 16 cm on every stair and in the hall', () => {
 
 test('from the travel stone the hero walks to every platform and the middle, no step higher than a stair', () => {
   const stone = field.props[0];
-  assert.deepEqual(stone.center,toMap([-14.4,-48]));
-  assert.deepEqual(toMap([-14.4,-48]),spot.stone);
-  assert.ok(gap(stone.center,spot.arrive) < 3,'the arrival is beside the stone');
+  assert.deepEqual(stone.center,toMap([-5.8,-51.2]));
+  assert.deepEqual(toMap([-5.8,-51.2]),spot.stone);
+  assert.ok(gap(stone.center,spot.arrive) <= 2.5,'the prompt of the stone (2.6 m) is within reach on arrival');
+  // The first view: from the follow camera, 5 m behind the hero, to the guardian no pillar, stone or wall stands in front.
+  const [ax,ay] = spot.arrive, eye = [ax+5*Math.cos(spot.yaw),ay+5*Math.sin(spot.yaw)], line = [eye,toMap(arena.sleep.slice(0,2))];
+  for (const p of pillars) assert.ok(distanceToLine(toMap(p.at),line) > 3,'a pillar stands in the first view');
+  assert.ok(distanceToLine(stone.center,line) > 1.2,'the stone stands in the first view');
+  const door = eye[0]+(line[1][0]-eye[0])*(toMap([0,-37])[1]-eye[1])/(line[1][1]-eye[1])-cx;
+  assert.ok(door > walls.door[0]+.8 && door < walls.door[1]-.8,`the view passes the door at u ${door.toFixed(1)}`);
   const p = hero();
   assert.equal(ground(p.x,p.z,p.y),floor);
   for (const target of [[0,-60],[0,-37],[0,-30],[0,-21],[0,-10],[0,0],[0,21],[0,30],[12,0],[24,0],[12,0],[-12,0],[-24,0],[-12,0],[0,-21],[0,-30],[0,-37],[-4,-60]])
@@ -117,6 +123,6 @@ test('the outline, the fighting ground and the place stay as specified and close
   assert.ok(arena.ground.length >= 1 && arena.refuge.length >= 4);
   assert.ok(inside(toMap([0,-20.8]),arena.ground.flat().length > 0 ? arena.ground[0] : []) || arena.ground.some(r => inside(arena.wake,r)));
   assert.equal(shapesJson.places['bellback-arena'],undefined,'the place opens with the side canal flag, not before');
-  assert.deepEqual(spot.arrive,[-12.6,2941]);
+  assert.deepEqual(spot.arrive,[-3.5,2938]);
   for (const b of barriers) assert.ok(b.top > b.foot);
 });

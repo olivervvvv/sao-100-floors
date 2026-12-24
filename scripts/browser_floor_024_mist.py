@@ -10,6 +10,8 @@ from pathlib import Path
 SHOTS = WORK_DIR / "batch21-shots"
 MIST = "(() => { let there = false; review24.scene.traverse(o => { if (o.name === 'mist-isles') there = true; }); return there; })()"
 KIT = "(() => { let n = 0; review24.scene.traverse(o => { if (o.isInstancedMesh && o.name.startsWith('causeway:') && o.visible) n += o.count; }); return n; })()"
+# The road underfoot: the plain deck stands from the first frame until the kit takes its place.
+DECK = "(() => { let there = false; review24.scene.traverseVisible(o => { if (o.name.startsWith('causeway:') && (!o.isInstancedMesh || o.count)) there = true; }); return there; })()"
 # Draws and triangles of a frame with and without this scenery (the isles, the kit and the gray boxes), shadows included.
 FRAME = """async () => {
   const mine = [];
@@ -49,6 +51,20 @@ def run(opened):
         page.wait_for_function(MIST, timeout=60000)
         y = page.evaluate("test24.player.y")
         assert abs(y - .8) < .1, y
+        # Straight at the big rock beside the arrival spot with real keys: it stops the hero, and he walks off again.
+        rock = page.evaluate("fetch('./world/shapes.json').then(r => r.json()).then(s => s.places['mist-isles'].props.find(p => p.kind === 'Rock_A' && Math.hypot(p.center[0]-1844,p.center[1]-943) < 2))")
+        (rx, ry), radius = rock["center"], rock["radius"]
+        gap = f"Math.hypot(test24.player.x-{rx},-test24.player.z-{ry})"
+        page.evaluate(f"test24.player.set({rx},.8,{-ry - 3}); test24.face(1.57)")
+        page.wait_for_timeout(300)
+        page.keyboard.down("w")
+        page.wait_for_function(f"{gap} < {radius + .7}", timeout=20000)
+        page.wait_for_timeout(600)
+        page.keyboard.up("w")
+        assert page.evaluate(gap) > radius, "inside the rock"
+        page.keyboard.down("s")
+        page.wait_for_function(f"{gap} > {radius + 1.5}", timeout=20000)
+        page.keyboard.up("s")
     SHOTS.mkdir(parents=True, exist_ok=True)
     for level, most in (("laptop", 120000), ("phone", 50000)):
         with opened() as page:
@@ -59,6 +75,9 @@ def run(opened):
                 rise = .8 + 2.2 * (y - 1468) / 912 if name.startswith("causeway") else .8
                 page.evaluate(f"test24.player.set({x},{rise},{-y})")
                 page.evaluate(f"test24.face({yaw})")
+                assert page.evaluate(DECK), (level, name, "no road")
+                if name.startswith("causeway") and name != "causeway-far":
+                    page.wait_for_function(KIT + " > 0", timeout=60000)  # half a megabyte that is asked for on arrival
                 page.wait_for_timeout(2500)
                 draws, triangles, whole = page.evaluate(FRAME)[1:]
                 kit = page.evaluate(KIT)

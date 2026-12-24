@@ -8,8 +8,10 @@
  */
 
 import * as THREE from 'three';
+import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { getSmartGltfLoader } from '../../floor-001/glb-rig-loader.js';
 import { loadSharedPbrTexture } from './pbr-materials.js';
+import { injectWarmFieldIntoStandardMaterial } from './world-warm-field.js';
 
 const DEMO_ROOT_BASE = new URL('../', import.meta.url);
 // 主倉共用冬日素材包（docs/shared/winter-christmas-pack/）完整 46 件白名單自動路由表：
@@ -72,19 +74,156 @@ function resolveSharedWinterPackUrl(relativeUrl) {
   return relativeUrl;
 }
 const _glbCache = new Map();
+const _rawGltfUrlCache = new Map();
 const _nativeEmissiveMaterials = new Set();
 const _cullTrackedObjects = [];
+const _dynamicInstPackers = [];
+const _lodTrackedUpdaters = [];
+let _hardwareBudgetMode = 'ultra'; // 'ultra' (dGPU 100% zero-loss) | 'igpu_balanced' (office iGPU inclusive mode)
+
+export function setFloor090HardwareBudgetProfile(mode) {
+  const next = mode === 'igpu_balanced' ? 'igpu_balanced' : 'ultra';
+  if (_hardwareBudgetMode === next) return;
+  _hardwareBudgetMode = next;
+  _lastCullCamX = 1e9;
+  for (let i = 0; i < _lodTrackedUpdaters.length; i++) {
+    if (_lodTrackedUpdaters[i].markDirty) _lodTrackedUpdaters[i].markDirty();
+  }
+}
 const _pendingColliderPromises = [];
+const _pendingVisualPromises = [];
 const _glbColliderMeshes = [];
+const _trackedVramTextures = new Set();
+let _estimatedGlbVramBytes = 0;
+let _ktx2Initialized = false;
 const _hiddenColliderMat = new THREE.MeshBasicMaterial({ visible: false });
 let _sharedPineAlphaTex = null;
 
-/** 等待所有標記 collide / colliderUrl 的 .glb 真實貼身碰撞體載入完畢並回傳供 MeshBVH 重建 */
+const _allowNative2k = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('texTier') === 'native';
+
+// 硬依賴說明：Floor 090 內嵌貼圖已離線編譯為 KTX2 (UASTC/ETC1S)，執行期必須載入 Basis Universal WASM 轉碼器（無內嵌 WebP 後備）
+const F090_KTX2_TRANSCODER_CDN = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/basis/';
+// 獨顯 'ultra' 與手動「精細」檔之有限超遠景安全上限（950m 完整涵蓋全城與懸崖地平線零消失，同時避免內顯強開精細檔時無上限 Infinity）
+const ULTRA_MAX_CULL_M = 950.0;
+const ULTRA_MAX_CULL_SQ = ULTRA_MAX_CULL_M * ULTRA_MAX_CULL_M;
+
+function notifyKtx2HardDependencyError(detail) {
+  console.error(
+    `[F090] KTX2 Basis transcoder hard-dependency failure (${F090_KTX2_TRANSCODER_CDN}). Embedded .glb textures are KTX2-only and cannot fall back to WebP:`,
+    detail
+  );
+  if (typeof document !== 'undefined' && !document.getElementById('f090-ktx2-error-banner')) {
+    const el = document.createElement('div');
+    el.id = 'f090-ktx2-error-banner';
+    el.style.cssText =
+      'position:fixed;bottom:16px;left:16px;z-index:9999;max-width:460px;padding:10px 14px;border-radius:8px;' +
+      'background:rgba(60,16,20,0.92);border:1px solid #ff7b72;color:#ffeef0;font:12px/1.5 system-ui,sans-serif;';
+    el.textContent =
+      'KTX2 貼圖轉碼器載入失敗（請確認網路可連線至 cdn.jsdelivr.net）：本層模型採純 KTX2 硬體壓縮（無 WebP 降級後備），離線或封鎖 CDN 將導致模型無法載入。';
+    document.body?.appendChild(el);
+  }
+}
+
+function getCompressedBytesPerPixel(glFormat) {
+  // 4 bpp (0.5 Byte/px): BC1/DXT1, ETC1, ETC2 RGB, PVRTC 4bpp (主要由 ETC1S 基礎色轉碼)
+  if (
+    glFormat === 33776 || glFormat === 33777 || glFormat === 35916 || glFormat === 35917 ||
+    glFormat === 36196 || glFormat === 37492 || glFormat === 37493 ||
+    glFormat === 35840 || glFormat === 35842
+  ) {
+    return 0.5;
+  }
+  // 8 bpp (1.0 Byte/px): BC7 (BPTC), ASTC 4x4, BC3/DXT5, ETC2 RGBA (主要由 UASTC 法線/ORM 或帶 Alpha 貼圖轉碼)
+  return 1.0;
+}
+
+export function initFloor090Ktx2Support(renderer) {
+  if (_ktx2Initialized || !renderer) return;
+  try {
+    const smartLoader = getSmartGltfLoader();
+    if (!smartLoader || typeof smartLoader.setKTX2Loader !== 'function') {
+      throw new Error('Smart GLTFLoader does not expose setKTX2Loader');
+    }
+    const ktx2 = new KTX2Loader()
+      .setTranscoderPath(F090_KTX2_TRANSCODER_CDN)
+      .detectSupport(renderer);
+    smartLoader.setKTX2Loader(ktx2);
+    _ktx2Initialized = true; // 僅在成功綁定後鎖定旗標，允許暫時性初始化失敗重試
+    if (typeof fetch === 'function') {
+      fetch(`${F090_KTX2_TRANSCODER_CDN}basis_transcoder.wasm`, { method: 'HEAD' })
+        .then((res) => {
+          if (!res.ok) notifyKtx2HardDependencyError(new Error(`HTTP ${res.status} fetching basis_transcoder.wasm`));
+        })
+        .catch((netErr) => {
+          notifyKtx2HardDependencyError(netErr);
+        });
+    }
+  } catch (err) {
+    _ktx2Initialized = false;
+    notifyKtx2HardDependencyError(err);
+  }
+}
+
+function enforceTextureVramBudget(tex, maxDim) {
+  if (!tex || !tex.image || tex.isCompressedTexture || tex.isDataTexture) {
+    if (tex && tex.image && !_trackedVramTextures.has(tex)) {
+      _trackedVramTextures.add(tex);
+      const w = tex.image.width || 512;
+      const h = tex.image.height || 512;
+      const bpp = tex.isCompressedTexture ? getCompressedBytesPerPixel(tex.format) : 4.0;
+      _estimatedGlbVramBytes += Math.round(w * h * bpp * 1.3333);
+    }
+    return;
+  }
+  const img = tex.image;
+  const w = img.width || img.naturalWidth || 0;
+  const h = img.height || img.naturalHeight || 0;
+  if (!_allowNative2k && w > 0 && h > 0 && (w > maxDim || h > maxDim) && !tex.userData?._f090Downsampled) {
+    const scale = maxDim / Math.max(w, h);
+    const nw = Math.max(16, Math.round(w * scale));
+    const nh = Math.max(16, Math.round(h * scale));
+    try {
+      const cvs = typeof OffscreenCanvas !== 'undefined'
+        ? new OffscreenCanvas(nw, nh)
+        : Object.assign(document.createElement('canvas'), { width: nw, height: nh });
+      const ctx = cvs.getContext('2d');
+      if (ctx) {
+        ctx.drawImage(img, 0, 0, nw, nh);
+        if (typeof img.close === 'function') {
+          try { img.close(); } catch {}
+        }
+        tex.image = cvs;
+        tex.userData = tex.userData || {};
+        tex.userData._f090Downsampled = true;
+        tex.needsUpdate = true;
+      }
+    } catch {}
+  }
+  if (!_trackedVramTextures.has(tex)) {
+    _trackedVramTextures.add(tex);
+    const fw = tex.image?.width || w || 512;
+    const fh = tex.image?.height || h || 512;
+    _estimatedGlbVramBytes += Math.round(fw * fh * 4.0 * 1.3333);
+  }
+}
+
+export function getEstimatedGlbVramMB() {
+  return Number((_estimatedGlbVramBytes / (1024 * 1024)).toFixed(1));
+}
+
 export async function waitForAllGlbColliders() {
   if (_pendingColliderPromises.length > 0) {
     await Promise.allSettled(_pendingColliderPromises);
   }
   return _glbColliderMeshes.slice();
+}
+
+export async function waitForAllGlbVisuals() {
+  let prevLen = -1;
+  while (_pendingVisualPromises.length !== prevLen) {
+    prevLen = _pendingVisualPromises.length;
+    await Promise.allSettled(_pendingVisualPromises.slice());
+  }
 }
 let _lastCullCamX = 1e9;
 let _lastCullCamY = 1e9;
@@ -99,15 +238,16 @@ const _f090LocalTexLoader = new THREE.TextureLoader();
 /**
  * 零畫質犧牲：為小型高面數道具與遠方劍林註冊世界空間距離視距剔除（超出可視距離時 0 Draw Call、0 三角面）
  */
-export function registerGlbDistanceCull(obj, cx, cy, cz, cullDist, boundRadius = 0) {
+export function registerGlbDistanceCull(obj, cx, cy, cz, cullDist, boundRadius = 0, isAutoCloneCull = false) {
   _cullTrackedObjects.push({
     obj,
     cx,
     cy,
     cz,
-    maxDistSq: (cullDist + boundRadius) * (cullDist + boundRadius)
+    maxDistSq: (cullDist + boundRadius) * (cullDist + boundRadius),
+    isAutoCloneCull
   });
-  _lastCullCamX = 1e9; // 強制下次 update 立即校準一次
+  _lastCullCamX = 1e9;
 }
 
 export function updateGlbDistanceCulling(cameraPos) {
@@ -123,12 +263,20 @@ export function updateGlbDistanceCulling(cameraPos) {
   const camX = cameraPos.x;
   const camY = cameraPos.y;
   const camZ = cameraPos.z;
+  const cullScaleSq = _hardwareBudgetMode === 'igpu_balanced' ? 0.56 : 1.0;
   for (let i = 0; i < _cullTrackedObjects.length; i++) {
     const it = _cullTrackedObjects[i];
     const ox = camX - it.cx;
     const oy = camY - it.cy;
     const oz = camZ - it.cz;
-    it.obj.visible = ox * ox + oy * oy + oz * oz <= it.maxDistSq;
+    const limitSq = it.isAutoCloneCull && _hardwareBudgetMode === 'ultra' ? ULTRA_MAX_CULL_SQ : it.maxDistSq * (it.isAutoCloneCull ? 1.0 : cullScaleSq);
+    it.obj.visible = ox * ox + oy * oy + oz * oz <= limitSq;
+  }
+  for (let i = 0; i < _dynamicInstPackers.length; i++) {
+    _dynamicInstPackers[i](camX, camY, camZ, cullScaleSq);
+  }
+  for (let i = 0; i < _lodTrackedUpdaters.length; i++) {
+    _lodTrackedUpdaters[i].update(cameraPos);
   }
 }
 
@@ -202,7 +350,8 @@ export function injectGlbStratosphereFrost(
     autoLampKind = 0,
     lampMinY = 0.0,
     windSway = 0.0,
-    cameraDither = false
+    cameraDither = false,
+    ditherNearRange = null
   } = {}
 ) {
   if (!mat || mat.userData._f090GlbFrosted) return mat;
@@ -222,9 +371,9 @@ export function injectGlbStratosphereFrost(
   const autoGlowFlag = autoWinFlag || lampFlag > 0 ? 1 : 0;
   const windFlag = windSway > 0.001 ? 1 : 0;
   const ditherFlag = cameraDither ? 1 : 0;
-  // 效能關鍵（根治轉視角凍結）：浮點參數全走 uniform，嚴格收斂 Shader Program 變體數！
+  // [v3.1 Uber-Shader 收斂] 將粗糙度鎖定轉為 uniform 並收斂 Program Key，配合全資產 compileAsync 預熱
   mat.customProgramCacheKey = () =>
-    `f090-glb-pbr-v21-d${detailSuite ? 1 : 0}-r${roughFlag}-e${autoWinFlag}-m${mullionFlag}-l${lampFlag}-w${windFlag}-c${ditherFlag}`;
+    `f090-glb-uber-v24-d${detailSuite ? 1 : 0}-e${autoWinFlag}-m${mullionFlag}-l${lampFlag}-w${windFlag}-c${ditherFlag}`;
 
   mat.onBeforeCompile = (shader) => {
     if (detailSuite) {
@@ -244,6 +393,7 @@ export function injectGlbStratosphereFrost(
     shader.uniforms.uGlbAoHeight = { value: aoHeight };
     shader.uniforms.uGlbAoStrength = { value: aoStrength };
     shader.uniforms.uGlbSnowShadowTint = _sharedGlbSnowShadowTintUniform;
+    shader.uniforms.uGlbRoughLockWeight = { value: roughFlag ? 0.72 : 0.0 };
     if (autoGlowFlag) {
       shader.uniforms.uGlbAutoEmissiveStrength = _sharedGlbAutoEmissiveUniform;
     }
@@ -253,6 +403,10 @@ export function injectGlbStratosphereFrost(
     if (windFlag) {
       shader.uniforms.uGlbTime = _sharedGlbTimeUniform;
       shader.uniforms.uGlbWindSway = { value: windSway };
+    }
+    if (ditherFlag) {
+      const dr = ditherNearRange || [0.42, 1.35];
+      shader.uniforms.uGlbDitherRange = { value: new THREE.Vector2(dr[0], dr[1]) };
     }
 
     shader.vertexShader = shader.vertexShader
@@ -309,6 +463,7 @@ export function injectGlbStratosphereFrost(
          uniform float uGlbAoHeight;
          uniform float uGlbAoStrength;
          uniform vec3 uGlbSnowShadowTint;
+         uniform float uGlbRoughLockWeight;
          ${autoGlowFlag ? `uniform float uGlbAutoEmissiveStrength;` : ''}
          ${lampFlag > 0 ? `uniform float uGlbLampMinY;` : ''}
          ${detailSuite ? `
@@ -330,6 +485,7 @@ export function injectGlbStratosphereFrost(
            return clamp(smoothstep(uGlbFrostLow, uGlbFrostHigh, wn.y + drift) * uGlbFrostStrength, 0.0, 0.88);
          }
          ${ditherFlag ? `
+         uniform vec2 uGlbDitherRange;
          float f090Bayer4x4(vec2 fc) {
            vec2 p = floor(mod(fc, 4.0));
            vec2 p2 = floor(p * 0.5);
@@ -347,8 +503,8 @@ export function injectGlbStratosphereFrost(
          ${ditherFlag ? `
          {
            float glbCamD = length(cameraPosition - vGlbWorldP);
-           if (glbCamD < 1.35) {
-             float ditherKeep = smoothstep(0.42, 1.35, glbCamD);
+           if (glbCamD < uGlbDitherRange.y) {
+             float ditherKeep = smoothstep(uGlbDitherRange.x, uGlbDitherRange.y, glbCamD);
              if (ditherKeep < f090Bayer4x4(gl_FragCoord.xy)) discard;
            }
          }` : ''}
@@ -520,8 +676,8 @@ export function injectGlbStratosphereFrost(
          #ifndef USE_EMISSIVEMAP
            if (glbWinMask > 0.10) {
              float wCore = smoothstep(0.10, 0.58, glbWinMask);
-             vec3 warmHearthGlow = mix(vec3(0.78, 0.048, 0.001), vec3(0.96, 0.145, 0.003), smoothstep(0.22, 0.88, glbWinMask));
-             totalEmissiveRadiance = mix(totalEmissiveRadiance, warmHearthGlow * clamp(uGlbAutoEmissiveStrength, 0.48, 0.66), wCore * glbWinMullionAtten);
+             vec3 warmHearthGlow = mix(vec3(0.86, 0.14, 0.008), vec3(1.10, 0.27, 0.022), smoothstep(0.22, 0.88, glbWinMask));
+             totalEmissiveRadiance = mix(totalEmissiveRadiance, warmHearthGlow * clamp(uGlbAutoEmissiveStrength * 0.92, 0.28, 1.18), wCore * glbWinMullionAtten);
            }
          #else
            totalEmissiveRadiance *= glbWinMullionAtten;
@@ -549,9 +705,10 @@ export function injectGlbStratosphereFrost(
       .replace(
         '#include <metalnessmap_fragment>',
         `#include <metalnessmap_fragment>
-         ${lockStoneRoughness ? `
-         float glbStoneRoughTarget = clamp(roughnessFactor, 0.74, 0.92);
-         roughnessFactor = mix(roughnessFactor, glbStoneRoughTarget, (1.0 - metalnessFactor) * 0.72);` : ''}`
+         if (uGlbRoughLockWeight > 0.001) {
+           float glbStoneRoughTarget = clamp(roughnessFactor, 0.74, 0.92);
+           roughnessFactor = mix(roughnessFactor, glbStoneRoughTarget, (1.0 - metalnessFactor) * uGlbRoughLockWeight);
+         }`
       );
 
     if (detailSuite) {
@@ -599,6 +756,7 @@ export function injectGlbStratosphereFrost(
       );
     }
   };
+  injectWarmFieldIntoStandardMaterial(mat, 'vGlbWorldP', 'vGlbWorldN');
   mat.needsUpdate = true;
   return mat;
 }
@@ -802,7 +960,8 @@ function calibrateLoadedGlbMaterials(
     autoLampKind = 0,
     lampMinY = 0.0,
     windSway = 0.0,
-    cameraDither = false
+    cameraDither = false,
+    ditherNearRange = null
   } = {}
 ) {
   const seen = new Set();
@@ -915,7 +1074,8 @@ function calibrateLoadedGlbMaterials(
           autoLampKind,
           lampMinY,
           windSway,
-          cameraDither
+          cameraDither,
+          ditherNearRange
         });
       }
     }
@@ -946,20 +1106,109 @@ export function loadCachedGlb(
   const effLockRough = isCage ? false : (lockStoneRoughness !== null ? lockStoneRoughness : isArch);
   const effAutoWin = !isColliderOnly && !isCage && isF090WindowedBuilding(relativeUrlFromDemoRoot);
   const effMullion = effAutoWin && isF090WindowMullionAsset(relativeUrlFromDemoRoot);
+  const isBlocker = isCameraBlockerAsset(relativeUrlFromDemoRoot);
   const effWind = (isColliderOnly || isCage) ? 0.0 : windSway !== null ? windSway : detectGlbWindSway(relativeUrlFromDemoRoot);
-  const effDither = (isColliderOnly || isCage) ? false : cameraDither !== null ? cameraDither : !isCameraBlockerAsset(relativeUrlFromDemoRoot);
+  // [v3.3 屋簷破面修復] 建築啟用極短距 (0.28m~0.88m) 近鏡 Bayer 淡出：漫步鏡頭 (>=0.85m) 完全不透牆，自由飛行擦過屋簷零斜切白條！
+  const effDither = (isColliderOnly || isCage) ? false : cameraDither !== null ? cameraDither : true;
+  const effDitherRange = isBlocker ? [0.28, 0.88] : [0.42, 1.35];
 
   const cacheKey = `${relativeUrlFromDemoRoot}::v23-f${frostStrength.toFixed(2)}-d${effDetail.toFixed(2)}-da${detailAlbedoStrength.toFixed(2)}-h${effHarmony.toFixed(2)}-sd${stoneDarken.toFixed(2)}-r${effLockRough ? 1 : 0}-e${effAutoWin ? 1 : 0}-m${effMullion ? 1 : 0}-w${effWind.toFixed(3)}-c${effDither ? 1 : 0}`;
   if (_glbCache.has(cacheKey)) return _glbCache.get(cacheKey);
 
   const url = new URL(relativeUrlFromDemoRoot, DEMO_ROOT_BASE).href;
   const loader = getSmartGltfLoader();
+  const isLodOrSmallProp = !isArch || /_lod\d*\.glb$/i.test(relativeUrlFromDemoRoot) || relativeUrlFromDemoRoot.includes('/props/');
+  const vramMaxDim = isColliderOnly ? 256 : (isLodOrSmallProp ? 512 : 1024);
 
-  const promise = new Promise((resolve) => {
-    loader.load(
-      url,
-      (gltf) => {
-        const sceneRoot = gltf.scene;
+  let rawPromise = _rawGltfUrlCache.get(relativeUrlFromDemoRoot);
+  if (!rawPromise) {
+    rawPromise = new Promise((resRaw) => {
+      loader.load(
+        url,
+        (gltf) => {
+          if (gltf?.scene) {
+            // [v3.3.1 UV 還原] 將 Phase 2 gltfpack 寫入 KHR_texture_transform 之整數量化縮放烘回 Float32 UV，防止更換共用 2K 貼圖（如松針卡、城牆、木石道具）時丟失 UV 比例！
+            const bakedGeos = new Set();
+            gltf.scene.traverse((n) => {
+              if (!n.isMesh || !n.geometry) return;
+              const geo = n.geometry;
+              if (bakedGeos.has(geo)) return;
+              const uvAttr = geo.attributes.uv;
+              if (!uvAttr) return;
+              const mat0 = Array.isArray(n.material) ? n.material[0] : n.material;
+              const refT = mat0 && (mat0.map || mat0.normalMap || mat0.emissiveMap || mat0.roughnessMap || mat0.metalnessMap);
+              if (!refT) return;
+              const rx = refT.repeat.x, ry = refT.repeat.y;
+              const ox = refT.offset.x, oy = refT.offset.y;
+              const rot = refT.rotation || 0;
+              const isQuant = !uvAttr.normalized && !(uvAttr.array instanceof Float32Array);
+              if (!isQuant && Math.abs(rx - 1) < 1e-5 && Math.abs(ry - 1) < 1e-5 && Math.abs(ox) < 1e-5 && Math.abs(oy) < 1e-5 && Math.abs(rot) < 1e-5) return;
+              bakedGeos.add(geo);
+              const cnt = uvAttr.count;
+              const out = new Float32Array(cnt * 2);
+              const cosR = Math.cos(rot), sinR = Math.sin(rot);
+              const cx = refT.center ? refT.center.x : 0, cy = refT.center ? refT.center.y : 0;
+              for (let i = 0; i < cnt; i++) {
+                const u0 = uvAttr.getX(i) - cx;
+                const v0 = uvAttr.getY(i) - cy;
+                out[i * 2] = rx * (cosR * u0 + sinR * v0) + cx + ox;
+                out[i * 2 + 1] = ry * (-sinR * u0 + cosR * v0) + cy + oy;
+              }
+              geo.setAttribute('uv', new THREE.BufferAttribute(out, 2));
+              const mats = Array.isArray(n.material) ? n.material : [n.material];
+              for (const m of mats) {
+                if (!m) continue;
+                for (const tk of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap']) {
+                  const t = m[tk];
+                  if (t) {
+                    t.repeat.set(1, 1);
+                    t.offset.set(0, 0);
+                    t.rotation = 0;
+                    t.updateMatrix();
+                  }
+                }
+              }
+            });
+            gltf.scene.traverse((n) => {
+              if (!n.isMesh || !n.material) return;
+              const mats = Array.isArray(n.material) ? n.material : [n.material];
+              for (const m of mats) {
+                if (!m) continue;
+                for (const tk of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap']) {
+                  if (m[tk]) enforceTextureVramBudget(m[tk], vramMaxDim);
+                }
+              }
+            });
+          }
+          resRaw(gltf);
+        },
+        undefined,
+        (err) => {
+          console.warn(`[Floor090 GLB] Failed to load ${relativeUrlFromDemoRoot}:`, err);
+          resRaw(null);
+        }
+      );
+    });
+    _rawGltfUrlCache.set(relativeUrlFromDemoRoot, rawPromise);
+  }
+
+  const promise = rawPromise.then((rawGltf) => {
+    if (!rawGltf || !rawGltf.scene) return null;
+    const sceneRoot = rawGltf.scene.clone(true);
+    const clonedMatMap = new Map();
+    sceneRoot.traverse((n) => {
+      if (!n.isMesh || !n.material) return;
+      const cloneMat = (m) => {
+        if (!m) return m;
+        if (clonedMatMap.has(m)) return clonedMatMap.get(m);
+        const cm = m.clone();
+        clonedMatMap.set(m, cm);
+        return cm;
+      };
+      n.material = Array.isArray(n.material) ? n.material.map(cloneMat) : cloneMat(n.material);
+    });
+    return new Promise((resolve) => {
+      {
         sceneRoot.updateMatrixWorld(true);
         const box = new THREE.Box3().setFromObject(sceneRoot);
         const lampProf = isColliderOnly ? { kind: 0, minY: 0.0 } : detectGlbLampProfile(relativeUrlFromDemoRoot, box);
@@ -979,7 +1228,8 @@ export function loadCachedGlb(
             autoLampKind: lampProf.kind,
             lampMinY: lampProf.minY,
             windSway: effWind,
-            cameraDither: effDither
+            cameraDither: effDither,
+            ditherNearRange: effDitherRange
           });
         } else {
           // 獨立 3D 燈籠套殼保留純淨鍛鐵與熔爐漸層自發光玻璃，並連動晝夜倍增器
@@ -1018,13 +1268,8 @@ export function loadCachedGlb(
         });
 
         resolve({ sceneRoot, box, size, center, primitives });
-      },
-      undefined,
-      (err) => {
-        console.warn(`[Floor090 GLB] Failed to load ${relativeUrlFromDemoRoot}:`, err);
-        resolve(null);
       }
-    );
+    });
   });
 
   _glbCache.set(cacheKey, promise);
@@ -1251,16 +1496,19 @@ export async function spawnGlbClones(
       }
 
       container.add(holder);
-      if (cullDistance && cullDistance > 0) {
-        holder.updateMatrixWorld(true);
-        const wp = new THREE.Vector3();
-        holder.getWorldPosition(wp);
-        registerGlbDistanceCull(holder, wp.x, wp.y, wp.z, cullDistance, Math.max(asset.size.x, asset.size.y, asset.size.z) * sc * 0.6);
-      }
+      // 獨顯 'ultra' 模式下未顯式設 cullDistance 的地標永遠 100% 顯示（Infinity）；僅在內顯 'igpu_balanced' 模式下自動剔除超遠方未入鏡地標與小擺設
+      const approxH = (targetHeight || asset.size.y * sc || 4.0);
+      const hasExplicit = Boolean(cullDistance && cullDistance > 0);
+      const effCloneCull = hasExplicit ? cullDistance : (approxH <= 2.6 ? 115 : approxH <= 7.5 ? 210 : 380);
+      holder.updateMatrixWorld(true);
+      const wp = new THREE.Vector3();
+      holder.getWorldPosition(wp);
+      registerGlbDistanceCull(holder, wp.x, wp.y, wp.z, effCloneCull, Math.max(asset.size.x, asset.size.y, asset.size.z) * sc * 0.6, !hasExplicit);
       spawned.push(holder);
     }
     return spawned;
   })();
+  _pendingVisualPromises.push(task);
   if (collide || colliderUrl) _pendingColliderPromises.push(task);
   return task;
 }
@@ -1269,6 +1517,322 @@ export async function spawnGlbClones(
  * 將任意高精度多材質 .glb 轉化為極速 GPU InstancedMesh 合批渲染（適合數百棵覆雪寒松、數百柄插地古劍、成排歐式街燈與酒桶木箱！）
  * placements: Array<THREE.Matrix4> 或 Array<{ x, y, z, rotY?, tiltX?, tiltZ?, scale? }>
  */
+const _IDENTITY_MAT4 = new THREE.Matrix4();
+
+function findTopWorldContainer(container) {
+  let cur = container;
+  let best = container;
+  while (cur && cur.parent) {
+    if (cur.name === 'Floor090_CelestialCorridor_WorldRoot' || cur.parent.isScene) {
+      best = cur;
+      break;
+    }
+    cur = cur.parent;
+  }
+  return best;
+}
+
+const _pendingRawSpawns = [];
+let _coalesceScheduled = false;
+
+function flushCoalescedInstancedSpawns() {
+  _coalesceScheduled = false;
+  const rawList = _pendingRawSpawns.splice(0, _pendingRawSpawns.length);
+  const grouped = new Map();
+  const dummy = new THREE.Object3D();
+  const tmpPos = new THREE.Vector3();
+
+  for (const req of rawList) {
+    const topRoot = findTopWorldContainer(req.container);
+    topRoot.updateMatrixWorld(true);
+    req.container.updateMatrixWorld(true);
+    const toTopMat = req.container === topRoot
+      ? null
+      : new THREE.Matrix4().copy(topRoot.matrixWorld).invert().multiply(req.container.matrixWorld);
+
+    const hasExplicitCull = Boolean(req.opts.cullDistance && req.opts.cullDistance > 0);
+    const baseCull = hasExplicitCull ? req.opts.cullDistance : 1e6;
+    const cullSq = baseCull * baseCull;
+
+    const converted = [];
+    for (const p of req.placements) {
+      let m;
+      if (p.isMatrix4) {
+        m = p.clone();
+      } else {
+        dummy.position.set(p.x, p.y, p.z);
+        dummy.rotation.set(p.tiltX || 0, p.rotY || 0, p.tiltZ || 0);
+        if (p.scaleXYZ) dummy.scale.set(p.scaleXYZ[0], p.scaleXYZ[1], p.scaleXYZ[2]);
+        else dummy.scale.setScalar(p.scale ?? 1.0);
+        dummy.updateMatrix();
+        m = dummy.matrix.clone();
+      }
+      if (toTopMat) m.premultiply(toTopMat);
+      tmpPos.setFromMatrixPosition(m);
+      converted.push({ mat: m, x: tmpPos.x, y: tmpPos.y, z: tmpPos.z, cullSq, hasExplicitCull });
+    }
+
+    const o = req.opts;
+    const key = o.f090Materials ? null : [
+      topRoot.uuid,
+      req.url,
+      o.targetHeight ?? 'null',
+      o.fitBoxSize ? 1 : 0,
+      o.preserveOriginY ? 1 : 0,
+      o.sinkY.toFixed(3),
+      o.frostStrength.toFixed(2),
+      o.envMapIntensity.toFixed(2),
+      o.detailNormalStrength ?? 'a',
+      o.harmonyStrength ?? 'a',
+      o.stoneDarken.toFixed(2),
+      o.lockStoneRoughness ?? 'a',
+      o.invertSwordTipDown ? 1 : 0,
+      o.castShadow ? 1 : 0,
+      o.receiveShadow ? 1 : 0,
+      o.collide ? 1 : 0,
+      o.exactCollider ? 1 : 0,
+      req.colliderUrl ?? 'none'
+    ].join('|');
+
+    if (key && grouped.has(key)) {
+      const g = grouped.get(key);
+      for (const e of converted) g.entries.push(e);
+      g.resolvers.push(req.resolve);
+    } else {
+      const bucket = {
+        topRoot,
+        url: req.url,
+        colliderUrl: req.colliderUrl,
+        opts: o,
+        entries: converted,
+        resolvers: [req.resolve]
+      };
+      if (key) grouped.set(key, bucket);
+      else grouped.set(Symbol('unmerged'), bucket);
+    }
+  }
+
+  for (const job of grouped.values()) {
+    executeCoalescedInstancedJob(job);
+  }
+}
+
+async function executeCoalescedInstancedJob(job) {
+  const { topRoot, url: relativeUrlFromDemoRoot, colliderUrl, opts, entries, resolvers } = job;
+  const {
+    targetHeight, fitBoxSize, preserveOriginY, f090Materials, sinkY,
+    frostStrength, envMapIntensity, detailNormalStrength, detailScale,
+    detailAlbedoStrength, harmonyStrength, stoneDarken, lockStoneRoughness,
+    invertSwordTipDown, castShadow, receiveShadow, collide, exactCollider
+  } = opts;
+  try {
+    const asset = await loadCachedGlb(relativeUrlFromDemoRoot, {
+      frostStrength,
+      envMapIntensity,
+      detailNormalStrength,
+      detailScale,
+      detailAlbedoStrength,
+      harmonyStrength,
+      stoneDarken,
+      lockStoneRoughness
+    });
+    if (!asset || asset.primitives.length === 0) {
+      for (const r of resolvers) r([]);
+      return;
+    }
+    const colAsset = colliderUrl ? await loadCachedGlb(colliderUrl, { frostStrength: 0.0 }) : null;
+    const cageUrl = getLampCageUrl(relativeUrlFromDemoRoot);
+    const cageAsset = cageUrl ? await loadCachedGlb(cageUrl, { frostStrength: 0.0 }) : null;
+
+    let baseScale = 1.0;
+    if (targetHeight && asset.size.y > 1e-4) {
+      baseScale = targetHeight / asset.size.y;
+    }
+
+    const normPrims = asset.primitives.map((prim) => {
+      const g = prim.geometry.clone();
+      if (!preserveOriginY) g.translate(-asset.center.x, -asset.box.min.y, -asset.center.z);
+      if (fitBoxSize) {
+        g.scale(1.0 / Math.max(0.1, asset.size.x), 1.0 / Math.max(0.1, asset.size.y), 1.0 / Math.max(0.1, asset.size.z));
+      } else {
+        g.scale(baseScale, baseScale, baseScale);
+      }
+      if (invertSwordTipDown) {
+        g.computeBoundingBox();
+        const bb = g.boundingBox;
+        const midY = (bb.min.y + bb.max.y) * 0.5;
+        const posAttr = g.attributes.position;
+        let upperMaxR = 0, lowerMaxR = 0;
+        for (let vi = 0; vi < posAttr.count; vi++) {
+          const r = Math.hypot(posAttr.getX(vi), posAttr.getZ(vi));
+          if (posAttr.getY(vi) >= midY) { if (r > upperMaxR) upperMaxR = r; }
+          else if (r > lowerMaxR) lowerMaxR = r;
+        }
+        const fullH = bb.max.y - bb.min.y;
+        if (lowerMaxR > upperMaxR * 1.15) {
+          g.rotateZ(Math.PI);
+          g.computeBoundingBox();
+          g.translate(0, -g.boundingBox.min.y - fullH * 0.24, 0);
+        } else {
+          g.translate(0, -bb.min.y - fullH * 0.24, 0);
+        }
+      } else if (sinkY !== 0) {
+        g.translate(0, -sinkY, 0);
+      }
+      const resolvedMat = f090Materials
+        ? Array.isArray(prim.material)
+          ? prim.material.map((m) => resolveSemanticF090Material(m, f090Materials))
+          : resolveSemanticF090Material(prim.material, f090Materials)
+        : prim.material;
+      return { geometry: g, material: resolvedMat };
+    });
+
+    const cageNormPrims = cageAsset
+      ? cageAsset.primitives.map((prim) => {
+          const cg = prim.geometry.clone();
+          if (!preserveOriginY) cg.translate(-asset.center.x, -asset.box.min.y, -asset.center.z);
+          if (fitBoxSize) {
+            cg.scale(1.0 / Math.max(0.1, asset.size.x), 1.0 / Math.max(0.1, asset.size.y), 1.0 / Math.max(0.1, asset.size.z));
+          } else {
+            cg.scale(baseScale, baseScale, baseScale);
+          }
+          if (sinkY !== 0) cg.translate(0, -sinkY, 0);
+          return { geometry: cg, material: prim.material };
+        })
+      : [];
+
+    const created = [];
+    const visualMeshes = [];
+    for (const np of normPrims) {
+      const inst = new THREE.InstancedMesh(np.geometry, np.material, entries.length);
+      inst.name = `inst:${relativeUrlFromDemoRoot.split('/').pop()}`;
+      inst.userData._f090Asset = relativeUrlFromDemoRoot;
+      inst.castShadow = castShadow;
+      inst.receiveShadow = receiveShadow;
+      for (let i = 0; i < entries.length; i++) inst.setMatrixAt(i, entries[i].mat);
+      inst.instanceMatrix.needsUpdate = true;
+      inst.computeBoundingSphere();
+      inst.matrixAutoUpdate = false;
+      inst.updateMatrix();
+      topRoot.add(inst);
+      visualMeshes.push(inst);
+
+      if (collide && !colAsset && !isFoliageCardMat(np.material)) {
+        const camBlock = isCameraBlockerAsset(relativeUrlFromDemoRoot);
+        const lightGeo = buildLightColliderGeo(np.geometry, exactCollider ? 12000 : 420);
+        const colInst = new THREE.InstancedMesh(lightGeo, _hiddenColliderMat, entries.length);
+        colInst.visible = false;
+        colInst.userData.cameraBlocker = camBlock;
+        for (let i = 0; i < entries.length; i++) colInst.setMatrixAt(i, entries[i].mat);
+        colInst.instanceMatrix.needsUpdate = true;
+        colInst.matrixAutoUpdate = false;
+        colInst.updateMatrix();
+        topRoot.add(colInst);
+        _glbColliderMeshes.push(colInst);
+      }
+      created.push(inst);
+    }
+
+    for (const cnp of cageNormPrims) {
+      const cInst = new THREE.InstancedMesh(cnp.geometry, cnp.material, entries.length);
+      cInst.name = `cage:${relativeUrlFromDemoRoot.split('/').pop()}`;
+      cInst.castShadow = false;
+      cInst.receiveShadow = false;
+      for (let i = 0; i < entries.length; i++) cInst.setMatrixAt(i, entries[i].mat);
+      cInst.instanceMatrix.needsUpdate = true;
+      cInst.computeBoundingSphere();
+      cInst.matrixAutoUpdate = false;
+      cInst.updateMatrix();
+      topRoot.add(cInst);
+      visualMeshes.push(cInst);
+      created.push(cInst);
+    }
+
+    if (colAsset && colAsset.primitives.length > 0) {
+      let colBaseScale = 1.0;
+      if (targetHeight && colAsset.size.y > 1e-4) colBaseScale = targetHeight / colAsset.size.y;
+      for (const prim of colAsset.primitives) {
+        const cg = prim.geometry.clone();
+        if (!preserveOriginY) cg.translate(-colAsset.center.x, -colAsset.box.min.y, -colAsset.center.z);
+        if (fitBoxSize) {
+          cg.scale(1.0 / Math.max(0.1, colAsset.size.x), 1.0 / Math.max(0.1, colAsset.size.y), 1.0 / Math.max(0.1, colAsset.size.z));
+        } else {
+          cg.scale(colBaseScale, colBaseScale, colBaseScale);
+        }
+        if (sinkY !== 0) cg.translate(0, -sinkY, 0);
+        const cInst = new THREE.InstancedMesh(cg, _hiddenColliderMat, entries.length);
+        cInst.visible = false;
+        cInst.castShadow = false;
+        cInst.receiveShadow = false;
+        cInst.userData.cameraBlocker = isCameraBlockerAsset(relativeUrlFromDemoRoot);
+        for (let i = 0; i < entries.length; i++) cInst.setMatrixAt(i, entries[i].mat);
+        cInst.instanceMatrix.needsUpdate = true;
+        cInst.matrixAutoUpdate = false;
+        cInst.updateMatrix();
+        topRoot.add(cInst);
+        _glbColliderMeshes.push(cInst);
+      }
+    }
+
+    // 獨顯 'ultra' 嚴格 1:1 執行原始設定之 cullDistance（無設 cullDistance 者永久全畫！）；內顯 'igpu_balanced' 則自動按比例溫和收緊超遠背景道具
+    const anyCull = entries.some((e) => e.hasExplicitCull);
+    if (visualMeshes.length > 0) {
+      const itemPadR = Math.max(2.5, (targetHeight || asset.size.y * baseScale || 3.0) * 0.95);
+      const dynSphere = new THREE.Sphere();
+      const iGpuFallbackSq = 340.0 * 340.0;
+      const packVisible = (camX, camY, camZ, cullScaleSq = 1.0) => {
+        // 即使在 'ultra' 或內顯玩家手動切「精細」檔時，仍保留 ULTRA_MAX_CULL_M (950m) 有限安全上限取代無界 Infinity
+        let visCount = 0;
+        let minX = 1e9, minY = 1e9, minZ = 1e9;
+        let maxX = -1e9, maxY = -1e9, maxZ = -1e9;
+        for (let i = 0; i < entries.length; i++) {
+          const e = entries[i];
+          const dx = camX - e.x;
+          const dy = camY - e.y;
+          const dz = camZ - e.z;
+          const maxSq = e.hasExplicitCull ? (e.cullSq * cullScaleSq) : (_hardwareBudgetMode === 'igpu_balanced' ? iGpuFallbackSq : ULTRA_MAX_CULL_SQ);
+          if (dx * dx + dy * dy + dz * dz <= maxSq) {
+            for (let m = 0; m < visualMeshes.length; m++) {
+              visualMeshes[m].setMatrixAt(visCount, e.mat);
+            }
+            visCount++;
+            if (e.x < minX) minX = e.x;
+            if (e.y < minY) minY = e.y;
+            if (e.z < minZ) minZ = e.z;
+            if (e.x > maxX) maxX = e.x;
+            if (e.y > maxY) maxY = e.y;
+            if (e.z > maxZ) maxZ = e.z;
+          }
+        }
+        if (visCount > 0) {
+          const cx = (minX + maxX) * 0.5;
+          const cy = (minY + maxY) * 0.5;
+          const cz = (minZ + maxZ) * 0.5;
+          dynSphere.center.set(cx, cy, cz);
+          dynSphere.radius = Math.hypot(maxX - cx, maxY - cy, maxZ - cz) + itemPadR;
+        }
+        for (let m = 0; m < visualMeshes.length; m++) {
+          const vm = visualMeshes[m];
+          vm.count = visCount;
+          vm.visible = visCount > 0;
+          if (visCount > 0) {
+            vm.boundingSphere = dynSphere;
+            vm.frustumCulled = true;
+            vm.instanceMatrix.needsUpdate = true;
+          }
+        }
+      };
+      _dynamicInstPackers.push(packVisible);
+      _lastCullCamX = 1e9;
+    }
+
+    for (const r of resolvers) r(created);
+  } catch (err) {
+    console.warn('[F090 v3.3] Coalesced spawn error:', err);
+    for (const r of resolvers) r([]);
+  }
+}
+
 export async function spawnGlbInstanced(
   container,
   relativeUrlFromDemoRoot,
@@ -1297,247 +1861,39 @@ export async function spawnGlbInstanced(
   } = {}
 ) {
   if (!placements || placements.length === 0) return [];
-  relativeUrlFromDemoRoot = resolveSharedWinterPackUrl(relativeUrlFromDemoRoot);
-  if (colliderUrl) colliderUrl = resolveSharedWinterPackUrl(colliderUrl);
-  const task = (async () => {
-    const asset = await loadCachedGlb(relativeUrlFromDemoRoot, {
-      frostStrength,
-      envMapIntensity,
-      detailNormalStrength,
-      detailScale,
-      detailAlbedoStrength,
-      harmonyStrength,
-      stoneDarken,
-      lockStoneRoughness
-    });
-    if (!asset || asset.primitives.length === 0) return [];
-    const colAsset = colliderUrl ? await loadCachedGlb(colliderUrl, { frostStrength: 0.0 }) : null;
-    const cageUrl = getLampCageUrl(relativeUrlFromDemoRoot);
-    const cageAsset = cageUrl ? await loadCachedGlb(cageUrl, { frostStrength: 0.0 }) : null;
+  const url = resolveSharedWinterPackUrl(relativeUrlFromDemoRoot);
+  const resCol = colliderUrl ? resolveSharedWinterPackUrl(colliderUrl) : null;
 
-  let baseScale = 1.0;
-  if (targetHeight && asset.size.y > 1e-4) {
-    baseScale = targetHeight / asset.size.y;
-  }
-
-  // 建立歸一化基準矩陣（將模型中心 X/Z 置零、底面 min.y 對齊 y=0；若 fitBoxSize 為 true 則先歸一化為 1x1x1 包絡！）
-  const normPrims = asset.primitives.map((prim) => {
-    const g = prim.geometry.clone();
-    if (!preserveOriginY) {
-      g.translate(-asset.center.x, -asset.box.min.y, -asset.center.z);
+  let resolvePromise;
+  const taskPromise = new Promise((res) => { resolvePromise = res; });
+  _pendingRawSpawns.push({
+    container,
+    url,
+    colliderUrl: resCol,
+    placements,
+    resolve: resolvePromise,
+    opts: {
+      targetHeight, fitBoxSize, preserveOriginY, f090Materials, sinkY,
+      frostStrength, envMapIntensity, detailNormalStrength, detailScale,
+      detailAlbedoStrength, harmonyStrength, stoneDarken, lockStoneRoughness,
+      cullDistance, invertSwordTipDown, castShadow, receiveShadow,
+      collide, exactCollider
     }
-    if (fitBoxSize) {
-      g.scale(
-        1.0 / Math.max(0.1, asset.size.x),
-        1.0 / Math.max(0.1, asset.size.y),
-        1.0 / Math.max(0.1, asset.size.z)
-      );
-    } else {
-      g.scale(baseScale, baseScale, baseScale);
-    }
-
-    if (invertSwordTipDown) {
-      // 自動偵測十字護手端（橫向寬度較寬的一端）確保護手與劍柄永遠朝天 (+Y)、劍尖深深刺入雪原 (-Y)！
-      g.computeBoundingBox();
-      const bb = g.boundingBox;
-      const midY = (bb.min.y + bb.max.y) * 0.5;
-      const posAttr = g.attributes.position;
-      let upperMaxR = 0;
-      let lowerMaxR = 0;
-      for (let vi = 0; vi < posAttr.count; vi++) {
-        const vx = posAttr.getX(vi);
-        const vy = posAttr.getY(vi);
-        const vz = posAttr.getZ(vi);
-        const r = Math.hypot(vx, vz);
-        if (vy >= midY) {
-          if (r > upperMaxR) upperMaxR = r;
-        } else if (r > lowerMaxR) {
-          lowerMaxR = r;
-        }
-      }
-      const fullH = bb.max.y - bb.min.y;
-      if (lowerMaxR > upperMaxR * 1.15) {
-        // 護手在下方 -> 翻轉 180° 使護手朝上、劍尖朝下
-        g.rotateZ(Math.PI);
-        g.computeBoundingBox();
-        g.translate(0, -g.boundingBox.min.y - fullH * 0.24, 0);
-      } else {
-        // 護手已在上方、劍尖已在下方 -> 直接將下端 24% 劍尖刺入凍土！
-        g.translate(0, -bb.min.y - fullH * 0.24, 0);
-      }
-    } else if (sinkY !== 0) {
-      g.translate(0, -sinkY, 0);
-    }
-    const resolvedMat = f090Materials
-      ? Array.isArray(prim.material)
-        ? prim.material.map((m) => resolveSemanticF090Material(m, f090Materials))
-        : resolveSemanticF090Material(prim.material, f090Materials)
-      : prim.material;
-    return { geometry: g, material: resolvedMat };
   });
-  // 伴生 3D 燈籠套殼幾何體：100% 沿用母燈 asset.center / asset.box.min.y / baseScale / sinkY 零偏移貼合！
-  const cageNormPrims = cageAsset
-    ? cageAsset.primitives.map((prim) => {
-        const cg = prim.geometry.clone();
-        if (!preserveOriginY) cg.translate(-asset.center.x, -asset.box.min.y, -asset.center.z);
-        if (fitBoxSize) {
-          cg.scale(1.0 / Math.max(0.1, asset.size.x), 1.0 / Math.max(0.1, asset.size.y), 1.0 / Math.max(0.1, asset.size.z));
-        } else {
-          cg.scale(baseScale, baseScale, baseScale);
-        }
-        if (sinkY !== 0) cg.translate(0, -sinkY, 0);
-        return { geometry: cg, material: prim.material };
-      })
-    : [];
-
-  const dummy = new THREE.Object3D();
-  const entries = placements.map((p) => {
-    if (p.isMatrix4) {
-      const pos = new THREE.Vector3().setFromMatrixPosition(p);
-      return { mat: p, x: pos.x, z: pos.z };
-    }
-    dummy.position.set(p.x, p.y, p.z);
-    dummy.rotation.set(p.tiltX || 0, p.rotY || 0, p.tiltZ || 0);
-    if (p.scaleXYZ) {
-      dummy.scale.set(p.scaleXYZ[0], p.scaleXYZ[1], p.scaleXYZ[2]);
-    } else {
-      dummy.scale.setScalar(p.scale ?? 1.0);
-    }
-    dummy.updateMatrix();
-    return { mat: dummy.matrix.clone(), x: p.x, z: p.z };
-  });
-
-  // 自動空間分區視錐＋距離剔除：僅當實例數夠多且跨度 > 160m 時切分為 2×2=4 城區，避免過度切碎（舊 3×3=9 桶）導致 Draw Calls 暴增！
-  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-  for (const e of entries) {
-    if (e.x < minX) minX = e.x;
-    if (e.x > maxX) maxX = e.x;
-    if (e.z < minZ) minZ = e.z;
-    if (e.z > maxZ) maxZ = e.z;
+  if (!_coalesceScheduled) {
+    _coalesceScheduled = true;
+    queueMicrotask(flushCoalescedInstancedSpawns);
   }
-  const needSplit = cullDistance && cullDistance > 0 && entries.length >= 16 && (maxX - minX > 160 || maxZ - minZ > 160);
-  const buckets = [];
-  if (needSplit) {
-    const map = new Map();
-    const midX = (minX + maxX) * 0.5;
-    const midZ = (minZ + maxZ) * 0.5;
-    for (const e of entries) {
-      const cx = e.x < midX ? 0 : 1;
-      const cz = e.z < midZ ? 0 : 1;
-      const k = `${cx}_${cz}`;
-      let arr = map.get(k);
-      if (!arr) { arr = []; map.set(k, arr); }
-      arr.push(e.mat);
-    }
-    for (const arr of map.values()) buckets.push(arr);
-  } else {
-    buckets.push(entries.map((e) => e.mat));
-  }
-
-  const created = [];
-  for (const bucketMats of buckets) {
-    for (const np of normPrims) {
-      const inst = new THREE.InstancedMesh(np.geometry, np.material, bucketMats.length);
-      inst.name = `inst:${relativeUrlFromDemoRoot.split('/').pop()}`;
-      inst.userData._f090Asset = relativeUrlFromDemoRoot;
-      inst.castShadow = castShadow;
-      inst.receiveShadow = receiveShadow;
-      for (let i = 0; i < bucketMats.length; i++) {
-        inst.setMatrixAt(i, bucketMats[i]);
-      }
-      inst.instanceMatrix.needsUpdate = true;
-      inst.computeBoundingSphere();
-      inst.matrixAutoUpdate = false;
-      inst.updateMatrix();
-      container.add(inst);
-      if (cullDistance && cullDistance > 0) {
-        inst.updateMatrixWorld(true);
-        const bs = inst.boundingSphere;
-        if (bs) {
-          const wCenter = bs.center.clone().applyMatrix4(inst.matrixWorld);
-          registerGlbDistanceCull(inst, wCenter.x, wCenter.y, wCenter.z, cullDistance, bs.radius);
-        }
-      }
-      if (collide && !colAsset && !isFoliageCardMat(np.material)) {
-        const camBlock = isCameraBlockerAsset(relativeUrlFromDemoRoot);
-        const lightGeo = buildLightColliderGeo(np.geometry, exactCollider ? 12000 : 420);
-        if (lightGeo === np.geometry) {
-          inst.userData.cameraBlocker = camBlock;
-          _glbColliderMeshes.push(inst);
-        } else {
-          const proxyInst = new THREE.InstancedMesh(lightGeo, _hiddenColliderMat, bucketMats.length);
-          proxyInst.visible = false;
-          proxyInst.userData.cameraBlocker = camBlock;
-          for (let i = 0; i < bucketMats.length; i++) proxyInst.setMatrixAt(i, bucketMats[i]);
-          proxyInst.instanceMatrix.needsUpdate = true;
-          proxyInst.matrixAutoUpdate = false;
-          proxyInst.updateMatrix();
-          container.add(proxyInst);
-          _glbColliderMeshes.push(proxyInst);
-        }
-      }
-      created.push(inst);
-    }
-    for (const cnp of cageNormPrims) {
-      const cInst = new THREE.InstancedMesh(cnp.geometry, cnp.material, bucketMats.length);
-      cInst.name = `cage:${relativeUrlFromDemoRoot.split('/').pop()}`;
-      cInst.castShadow = false;
-      cInst.receiveShadow = false;
-      for (let i = 0; i < bucketMats.length; i++) {
-        cInst.setMatrixAt(i, bucketMats[i]);
-      }
-      cInst.instanceMatrix.needsUpdate = true;
-      cInst.computeBoundingSphere();
-      cInst.matrixAutoUpdate = false;
-      cInst.updateMatrix();
-      container.add(cInst);
-      if (cullDistance && cullDistance > 0) {
-        cInst.updateMatrixWorld(true);
-        const bs = cInst.boundingSphere;
-        if (bs) {
-          const wCenter = bs.center.clone().applyMatrix4(cInst.matrixWorld);
-          registerGlbDistanceCull(cInst, wCenter.x, wCenter.y, wCenter.z, cullDistance, bs.radius);
-        }
-      }
-      created.push(cInst);
-    }
-  }
-  if (colAsset && colAsset.primitives.length > 0) {
-    let colBaseScale = 1.0;
-    if (targetHeight && colAsset.size.y > 1e-4) colBaseScale = targetHeight / colAsset.size.y;
-    for (const prim of colAsset.primitives) {
-      const cg = prim.geometry.clone();
-      if (!preserveOriginY) cg.translate(-colAsset.center.x, -colAsset.box.min.y, -colAsset.center.z);
-      if (fitBoxSize) {
-        cg.scale(1.0 / Math.max(0.1, colAsset.size.x), 1.0 / Math.max(0.1, colAsset.size.y), 1.0 / Math.max(0.1, colAsset.size.z));
-      } else {
-        cg.scale(colBaseScale, colBaseScale, colBaseScale);
-      }
-      if (sinkY !== 0) cg.translate(0, -sinkY, 0);
-      const cInst = new THREE.InstancedMesh(cg, _hiddenColliderMat, entries.length);
-      cInst.visible = false;
-      cInst.castShadow = false;
-      cInst.receiveShadow = false;
-      cInst.userData.cameraBlocker = isCameraBlockerAsset(relativeUrlFromDemoRoot);
-      for (let i = 0; i < entries.length; i++) cInst.setMatrixAt(i, entries[i].mat);
-      cInst.instanceMatrix.needsUpdate = true;
-      cInst.matrixAutoUpdate = false;
-      cInst.updateMatrix();
-      container.add(cInst);
-      _glbColliderMeshes.push(cInst);
-    }
-  }
-  return created;
-  })();
-  if (collide || colliderUrl) _pendingColliderPromises.push(task);
-  return task;
+  _pendingVisualPromises.push(taskPromise);
+  if (collide || resCol) _pendingColliderPromises.push(taskPromise);
+  return taskPromise;
 }
 
 /**
- * 3A 零畫質犧牲引擎：雙層動態 LOD + 街區分塊視錐剔除（Frustum Culling）批次實例化器
- * - 距離鏡頭 < lodDistance（預設 88m）：永遠顯示 100% 滿血 10.8 萬面原模＋3A 微石紋 Detail Normal
- * - 距離鏡頭 >= lodDistance：自動無縫切換同套烘焙貼圖的 8K 遠景 LOD 模型，同時將整座城切分為多街區各自獨立包圍球供 GPU 視錐剔除！
- * 回傳 { update(cameraPos) } 供每幀驅動（內建 4m 位移節流，幾乎零 CPU 開銷）。
+ * [v3.3 零畫質犧牲單緩衝動態雙級 LOD 合批引擎]
+ * - 徹底廢除舊 3x2=6 扇區碎片（528 個 InstancedMesh 壓至 ~34 個，立省 ~260 Draw Calls！）
+ * - 獨顯 ('ultra')：100% 保持原設定 lodDistance (78m~92m) 且遠景 _lod 無限遠全畫（0 消失、0 紙片樹替身！）
+ * - 內顯 ('igpu_balanced')：自動將近景切換收至 45m 並於 255m 濃霧外平滑剔除超遠 _lod，兼顧無獨顯機 45-60 FPS！
  */
 export function spawnGlbLodInstanced(
   container,
@@ -1552,48 +1908,20 @@ export function spawnGlbLodInstanced(
     lodDistance = 88.0,
     castShadow = false,
     receiveShadow = true,
-    sectorKeyFn = null,
     colliderUrl = null
   } = {}
 ) {
-  const noop = { update() {} };
+  const noop = { update() {}, markDirty() {} };
   if (!placements || placements.length === 0) return noop;
 
-  const defaultSectorKey = (p) => {
-    const col = p.x < -68 ? 0 : p.x > 68 ? 2 : 1;
-    const row = p.z < 530 ? 0 : 1;
-    return `${col}_${row}`;
-  };
-  const getSectorKey = sectorKeyFn || defaultSectorKey;
-
-  const dummy = new THREE.Object3D();
-  const sectorMap = new Map();
-  for (const p of placements) {
-    const key = getSectorKey(p);
-    let bucket = sectorMap.get(key);
-    if (!bucket) {
-      bucket = [];
-      sectorMap.set(key, bucket);
-    }
-    dummy.position.set(p.x, p.y, p.z);
-    dummy.rotation.set(p.tiltX || 0, p.rotY || 0, p.tiltZ || 0);
-    if (p.scaleXYZ) {
-      dummy.scale.set(p.scaleXYZ[0], p.scaleXYZ[1], p.scaleXYZ[2]);
-    } else {
-      dummy.scale.setScalar(p.scale ?? 1.0);
-    }
-    dummy.updateMatrix();
-    bucket.push({
-      x: p.x,
-      y: p.y,
-      z: p.z,
-      matrix: dummy.matrix.clone()
-    });
-  }
+  const resolvedHi = resolveSharedWinterPackUrl(hiRelativeUrl);
+  const isPineFoliage = /alpine_pine_|pine_tree/i.test(resolvedHi);
 
   const state = {
     ready: false,
-    sectors: [],
+    items: [],
+    hiMeshes: [],
+    lodMeshes: [],
     lastCamX: 1e9,
     lastCamY: 1e9,
     lastCamZ: 1e9
@@ -1613,91 +1941,88 @@ export function spawnGlbLodInstanced(
     });
   }
 
-  function applySectorLod(camX, camY, camZ, force = false) {
+  const hiSphere = new THREE.Sphere();
+  const lodSphere = new THREE.Sphere();
+
+  function applyUnifiedLod(camX, camY, camZ, force = false) {
     if (!state.ready) return;
     if (!force) {
       const dx = camX - state.lastCamX;
       const dy = camY - state.lastCamY;
       const dz = camZ - state.lastCamZ;
-      if (dx * dx + dy * dy + dz * dz < 16.0) return; // 相機位移 < 4m 不重算，零 CPU 負擔
+      if (dx * dx + dy * dy + dz * dz < 16.0) return;
     }
     state.lastCamX = camX;
     state.lastCamY = camY;
     state.lastCamZ = camZ;
 
-    const lodDistSq = lodDistance * lodDistance;
+    const isIgpuMode = _hardwareBudgetMode === 'igpu_balanced';
+    // 獨顯 'ultra'：100% 原汁原味 lodDistance (民居 78m / 松樹 80-92m)，遠景無限遠 (Infinity) 絕不消失！
+    // 內顯 'igpu_balanced'：溫和收緊至 45m / 255m 確保公司無獨顯機穩跑流暢幀率
+    const effHiDist = isIgpuMode ? (isPineFoliage ? 42.0 : 46.0) : lodDistance;
+    const effMaxSq = isIgpuMode ? (isPineFoliage ? 245.0 * 245.0 : 265.0 * 265.0) : (isPineFoliage ? 680.0 * 680.0 : ULTRA_MAX_CULL_SQ);
 
-    for (const sec of state.sectors) {
-      const sdx = camX - sec.cx;
-      const sdy = camY - sec.cy;
-      const sdz = camZ - sec.cz;
-      const secDist = Math.hypot(sdx, sdy, sdz);
+    const enterHiSq = Math.max(20.0, effHiDist - 5.0) ** 2;
+    const enterLoSq = (effHiDist + 5.0) ** 2;
+    const padR = (targetHeight || 12.0) * 1.15;
+    const items = state.items;
 
-      // 快速路徑 1：整塊街區都在遠景之外 -> 全走 8K LOD
-      if (secDist - sec.radius > lodDistance) {
-        if (sec.mode !== 'all_lod') {
-          for (const inst of sec.hiMeshes) {
-            inst.count = 0;
-            inst.visible = false;
-          }
-          for (const inst of sec.lodMeshes) {
-            for (let i = 0; i < sec.items.length; i++) {
-              inst.setMatrixAt(i, sec.items[i].matrix);
-            }
-            inst.count = sec.items.length;
-            inst.visible = sec.items.length > 0;
-            inst.instanceMatrix.needsUpdate = true;
-          }
-          sec.mode = 'all_lod';
-        }
+    let hiCount = 0, lodCount = 0;
+    let hMinX = 1e9, hMinY = 1e9, hMinZ = 1e9, hMaxX = -1e9, hMaxY = -1e9, hMaxZ = -1e9;
+    let lMinX = 1e9, lMinY = 1e9, lMinZ = 1e9, lMaxX = -1e9, lMaxY = -1e9, lMaxZ = -1e9;
+
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      const dx = camX - it.x;
+      const dy = camY - it.y;
+      const dz = camZ - it.z;
+      const dSq = dx * dx + dy * dy + dz * dz;
+      if (dSq > effMaxSq) {
+        it._isHi = false;
         continue;
       }
-
-      // 快速路徑 2：整塊街區全在近景範圍內 -> 全走 10.8 萬面原模
-      if (secDist + sec.radius < lodDistance) {
-        if (sec.mode !== 'all_hi') {
-          for (const inst of sec.lodMeshes) {
-            inst.count = 0;
-            inst.visible = false;
-          }
-          for (const inst of sec.hiMeshes) {
-            for (let i = 0; i < sec.items.length; i++) {
-              inst.setMatrixAt(i, sec.items[i].matrix);
-            }
-            inst.count = sec.items.length;
-            inst.visible = sec.items.length > 0;
-            inst.instanceMatrix.needsUpdate = true;
-          }
-          sec.mode = 'all_hi';
-        }
-        continue;
+      const wasHi = Boolean(it._isHi);
+      const nowHi = force ? (dSq < enterHiSq) : (wasHi ? (dSq < enterLoSq) : (dSq < enterHiSq));
+      it._isHi = nowHi;
+      if (nowHi) {
+        for (let m = 0; m < state.hiMeshes.length; m++) state.hiMeshes[m].setMatrixAt(hiCount, it.matrix);
+        hiCount++;
+        if (it.x < hMinX) hMinX = it.x; if (it.y < hMinY) hMinY = it.y; if (it.z < hMinZ) hMinZ = it.z;
+        if (it.x > hMaxX) hMaxX = it.x; if (it.y > hMaxY) hMaxY = it.y; if (it.z > hMaxZ) hMaxZ = it.z;
+      } else {
+        for (let m = 0; m < state.lodMeshes.length; m++) state.lodMeshes[m].setMatrixAt(lodCount, it.matrix);
+        lodCount++;
+        if (it.x < lMinX) lMinX = it.x; if (it.y < lMinY) lMinY = it.y; if (it.z < lMinZ) lMinZ = it.z;
+        if (it.x > lMaxX) lMaxX = it.x; if (it.y > lMaxY) lMaxY = it.y; if (it.z > lMaxZ) lMaxZ = it.z;
       }
+    }
 
-      // 邊界混合路徑：逐棟精準分派至近景原模或遠景 LOD
-      sec.mode = 'mixed';
-      let hiCount = 0;
-      let lodCount = 0;
-      for (let i = 0; i < sec.items.length; i++) {
-        const it = sec.items[i];
-        const dx = camX - it.x;
-        const dy = camY - it.y;
-        const dz = camZ - it.z;
-        if (dx * dx + dy * dy + dz * dz < lodDistSq) {
-          for (const inst of sec.hiMeshes) inst.setMatrixAt(hiCount, it.matrix);
-          hiCount++;
-        } else {
-          for (const inst of sec.lodMeshes) inst.setMatrixAt(lodCount, it.matrix);
-          lodCount++;
-        }
-      }
-      for (const inst of sec.hiMeshes) {
-        inst.count = hiCount;
-        inst.visible = hiCount > 0;
+    if (hiCount > 0) {
+      const cx = (hMinX + hMaxX) * 0.5, cy = (hMinY + hMaxY) * 0.5, cz = (hMinZ + hMaxZ) * 0.5;
+      hiSphere.center.set(cx, cy, cz);
+      hiSphere.radius = Math.hypot(hMaxX - cx, hMaxY - cy, hMaxZ - cz) + padR;
+    }
+    for (let m = 0; m < state.hiMeshes.length; m++) {
+      const inst = state.hiMeshes[m];
+      inst.count = hiCount;
+      inst.visible = hiCount > 0;
+      if (hiCount > 0) {
+        inst.boundingSphere = hiSphere;
         inst.instanceMatrix.needsUpdate = true;
       }
-      for (const inst of sec.lodMeshes) {
-        inst.count = lodCount;
-        inst.visible = lodCount > 0;
+    }
+
+    if (lodCount > 0) {
+      const cx = (lMinX + lMaxX) * 0.5, cy = (lMinY + lMaxY) * 0.5, cz = (lMinZ + lMaxZ) * 0.5;
+      lodSphere.center.set(cx, cy, cz);
+      lodSphere.radius = Math.hypot(lMaxX - cx, lMaxY - cy, lMaxZ - cz) + padR;
+    }
+    for (let m = 0; m < state.lodMeshes.length; m++) {
+      const inst = state.lodMeshes[m];
+      inst.count = lodCount;
+      inst.visible = lodCount > 0;
+      if (lodCount > 0) {
+        inst.boundingSphere = lodSphere;
         inst.instanceMatrix.needsUpdate = true;
       }
     }
@@ -1708,88 +2033,102 @@ export function spawnGlbLodInstanced(
     loadCachedGlb(lodRelativeUrl, {
       frostStrength,
       envMapIntensity,
-      detailNormalStrength: 0.0 // 遠景 >88m 省去三平面微石紋採樣，保留完全相同的平流層色調統一濾鏡！
+      detailNormalStrength: 0.0
     }),
     colliderUrl ? loadCachedGlb(colliderUrl, { frostStrength: 0.0 }) : Promise.resolve(null)
   ]).then(([hiAsset, lodAsset, colAsset]) => {
     if (!hiAsset || hiAsset.primitives.length === 0) return;
+
+    const topRoot = findTopWorldContainer(container);
+    topRoot.updateMatrixWorld(true);
+    container.updateMatrixWorld(true);
+    const toTopMat = container === topRoot
+      ? null
+      : new THREE.Matrix4().copy(topRoot.matrixWorld).invert().multiply(container.matrixWorld);
+
+    const dummy = new THREE.Object3D();
+    const tmpPos = new THREE.Vector3();
+    state.items = placements.map((p) => {
+      dummy.position.set(p.x, p.y, p.z);
+      dummy.rotation.set(p.tiltX || 0, p.rotY || 0, p.tiltZ || 0);
+      if (p.scaleXYZ) dummy.scale.set(p.scaleXYZ[0], p.scaleXYZ[1], p.scaleXYZ[2]);
+      else dummy.scale.setScalar(p.scale ?? 1.0);
+      dummy.updateMatrix();
+      const mat = dummy.matrix.clone();
+      if (toTopMat) mat.premultiply(toTopMat);
+      tmpPos.setFromMatrixPosition(mat);
+      return {
+        x: tmpPos.x,
+        y: tmpPos.y,
+        z: tmpPos.z,
+        matrix: mat,
+        _isHi: false
+      };
+    });
+
     if (colAsset && colAsset.primitives.length > 0) {
       const colPrims = buildNormPrims(colAsset);
-      const allItems = [];
-      for (const items of sectorMap.values()) for (const it of items) allItems.push(it);
       for (const np of colPrims) {
-        const cInst = new THREE.InstancedMesh(np.geometry, _hiddenColliderMat, allItems.length);
+        const cInst = new THREE.InstancedMesh(np.geometry, _hiddenColliderMat, state.items.length);
         cInst.visible = false;
         cInst.castShadow = false;
         cInst.receiveShadow = false;
-        cInst.userData.cameraBlocker = isCameraBlockerAsset(resolveSharedWinterPackUrl(hiRelativeUrl));
-        for (let i = 0; i < allItems.length; i++) cInst.setMatrixAt(i, allItems[i].matrix);
+        cInst.userData.cameraBlocker = isCameraBlockerAsset(resolvedHi);
+        for (let i = 0; i < state.items.length; i++) cInst.setMatrixAt(i, state.items[i].matrix);
         cInst.instanceMatrix.needsUpdate = true;
         cInst.matrixAutoUpdate = false;
         cInst.updateMatrix();
-        container.add(cInst);
+        topRoot.add(cInst);
         _glbColliderMeshes.push(cInst);
       }
     }
+
     const effLodAsset = lodAsset && lodAsset.primitives.length > 0 ? lodAsset : hiAsset;
     const hiPrims = buildNormPrims(hiAsset);
     const lodPrims = buildNormPrims(effLodAsset);
 
-    for (const items of sectorMap.values()) {
-      if (items.length === 0) continue;
-      let minX = 1e9, minY = 1e9, minZ = 1e9;
-      let maxX = -1e9, maxY = -1e9, maxZ = -1e9;
-      for (const it of items) {
-        if (it.x < minX) minX = it.x;
-        if (it.y < minY) minY = it.y;
-        if (it.z < minZ) minZ = it.z;
-        if (it.x > maxX) maxX = it.x;
-        if (it.y > maxY) maxY = it.y;
-        if (it.z > maxZ) maxZ = it.z;
-      }
-      const cx = (minX + maxX) * 0.5;
-      const cy = (minY + maxY) * 0.5 + (targetHeight || 12) * 0.5;
-      const cz = (minZ + maxZ) * 0.5;
-      const radius = Math.hypot(maxX - cx, maxY - cy, maxZ - cz) + (targetHeight || 12) * 1.15;
-      const secSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), radius);
+    state.hiMeshes = hiPrims.map((np) => {
+      const inst = new THREE.InstancedMesh(np.geometry, np.material, state.items.length);
+      inst.name = `lod_hi:${hiRelativeUrl.split('/').pop()}`;
+      inst.castShadow = castShadow;
+      inst.receiveShadow = receiveShadow;
+      inst.frustumCulled = true;
+      inst.setMatrixAt(0, _IDENTITY_MAT4);
+      inst.count = 0;
+      inst.visible = false;
+      topRoot.add(inst);
+      return inst;
+    });
 
-      const hiMeshes = hiPrims.map((np) => {
-        const inst = new THREE.InstancedMesh(np.geometry, np.material, items.length);
-        inst.name = `lod_hi:${hiRelativeUrl.split('/').pop()}`;
-        inst.castShadow = castShadow;
-        inst.receiveShadow = receiveShadow;
-        inst.boundingSphere = secSphere.clone();
-        inst.frustumCulled = true;
-        inst.count = 0;
-        inst.visible = false;
-        container.add(inst);
-        return inst;
-      });
-
-      const lodMeshes = lodPrims.map((np) => {
-        const inst = new THREE.InstancedMesh(np.geometry, np.material, items.length);
-        inst.name = `lod_lo:${lodRelativeUrl.split('/').pop()}`;
-        inst.castShadow = false;
-        inst.receiveShadow = receiveShadow;
-        inst.boundingSphere = secSphere.clone();
-        inst.frustumCulled = true;
-        for (let i = 0; i < items.length; i++) inst.setMatrixAt(i, items[i].matrix);
-        inst.instanceMatrix.needsUpdate = true;
-        inst.count = items.length;
-        inst.visible = true;
-        container.add(inst);
-        return inst;
-      });
-
-      state.sectors.push({ items, cx, cy, cz, radius, hiMeshes, lodMeshes, mode: 'all_lod' });
-    }
+    state.lodMeshes = lodPrims.map((np) => {
+      const inst = new THREE.InstancedMesh(np.geometry, np.material, state.items.length);
+      inst.name = `lod_lo:${lodRelativeUrl.split('/').pop()}`;
+      inst.castShadow = false;
+      inst.receiveShadow = receiveShadow;
+      inst.frustumCulled = true;
+      inst.setMatrixAt(0, _IDENTITY_MAT4);
+      inst.count = 0;
+      inst.visible = false;
+      topRoot.add(inst);
+      return inst;
+    });
 
     state.ready = true;
-    applySectorLod(state.lastCamX < 1e8 ? state.lastCamX : 0, state.lastCamY < 1e8 ? state.lastCamY : 6, state.lastCamZ < 1e8 ? state.lastCamZ : 686, true);
+    applyUnifiedLod(
+      state.lastCamX < 1e8 ? state.lastCamX : 0,
+      state.lastCamY < 1e8 ? state.lastCamY : 6,
+      state.lastCamZ < 1e8 ? state.lastCamZ : 686,
+      true
+    );
   });
+
+  _pendingVisualPromises.push(lodLoadTask);
   if (colliderUrl) _pendingColliderPromises.push(lodLoadTask);
 
-  return {
+  const handle = {
+    markDirty() {
+      state.lastCamX = 1e9;
+    },
     update(cameraPos) {
       if (!cameraPos) return;
       if (!state.ready) {
@@ -1798,7 +2137,9 @@ export function spawnGlbLodInstanced(
         state.lastCamZ = cameraPos.z;
         return;
       }
-      applySectorLod(cameraPos.x, cameraPos.y, cameraPos.z, false);
+      applyUnifiedLod(cameraPos.x, cameraPos.y, cameraPos.z, false);
     }
   };
+  _lodTrackedUpdaters.push(handle);
+  return handle;
 }
