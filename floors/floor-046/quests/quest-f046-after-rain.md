@@ -14,6 +14,9 @@ prerequisites:
   - "該玩家從未觸發過本事件（一生一次）"
 world_flags_set:
   - "flag_f046_after_rain_done"   # 個人一次性觸發紀錄；不改變世界狀態，供 NPC 對話判斷玩家是否看過彩蛋
+flag_rules:
+  flag_f046_after_rain_done:
+    requires_flags: ["flag_f046_builders_sketch_found"]
 ai_assisted: true
 ai_workflow: "AI 依 README 破關彩蛋段落逐條改寫為任務檔（觸發、天候、演出步驟、一生一次、無數值獎勵）；影子不出聲、不打字幕、『謝謝』只由海棠枝顫動暗示等演出原則照原文保留；層主已逐字審校（PR #692）"
 human_curator: "@olivervvvv"
