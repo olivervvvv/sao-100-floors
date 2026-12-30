@@ -12,6 +12,7 @@ import { createUpper } from './upper.js';
 import { createPond } from './pond.js';
 import { createTelegraph, createParticles } from './fx.js';
 import { RAMP } from './boss.js';
+import { loadGlb } from './files.js';
 
 export { COURT };                                                       // 院落範圍改在 config.js（無字殿院）
 export const SUN_DIR = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(58), THREE.MathUtils.degToRad(62));
@@ -234,7 +235,7 @@ vec3 normal = normalize( vNormal ); vec3 nonPerturbedNormal = normal;`)
 
 export async function buildWorld({ scene, renderer, camera, flags }) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const load = (n) => loader.loadAsync(`./models/${n}.glb`);
+  const load = (n) => loadGlb(loader, `models/${n}.glb`);
   const names = ['hall_wuzi', 'lantern_song', 'pavilion_tingfeng', 'steel_pillar_rock', 'K13', 'K12', 'K02', 'K07', 'K09', 'K10', 'K24', 'K24_b', 'K24_c', 'K25', 'K30', 'K31'];
   const G = Object.fromEntries((await Promise.all(names.map(load))).map((g, i) => [names[i], g]));
   const root = new THREE.Group(); root.name = 'floor-046-world'; scene.add(root);

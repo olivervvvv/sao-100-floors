@@ -8,6 +8,7 @@ import { createPlayer } from './player.js';
 import { loadBossModel, BOSS_MODEL } from './boss-model.js';
 import { createBoss } from './boss.js';
 import { createAlly } from './ally.js';
+import { assets, loadingDone } from './files.js';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = params.get('debug') === '1';
@@ -35,6 +36,7 @@ scene.add(camera);
 const world = await buildWorld({ scene, renderer, camera, flags });
 const bossRig = await loadBossModel(params.get('boss') || BOSS_MODEL.url);
 const player = await createPlayer({ scene });
+loadingDone();
 let msgT = 0;
 function say(text, sec = 3) { const m = $('msg'); m.textContent = text; m.hidden = false; msgT = sec; }
 const boss = createBoss({ scene, world, rig: bossRig, flags, player, say, startPhase });
@@ -352,6 +354,6 @@ function dispose() {
   removeEventListener('keydown', onKeyDown); removeEventListener('keyup', onKeyUp); removeEventListener('blur', releaseAll);
   removeEventListener('mousemove', onMouseMove); removeEventListener('pointerup', onPointerUp); removeEventListener('resize', onResize);
   canvas.removeEventListener('pointerdown', onPointerDown); canvas.removeEventListener('contextmenu', onCtx);
-  boss.dispose(); player.dispose(); ally.dispose(); world.dispose(); timer.dispose(); scene.environment = null; renderer.dispose();
+  boss.dispose(); player.dispose(); ally.dispose(); world.dispose(); assets.dispose(); timer.dispose(); scene.environment = null; renderer.dispose();
 }
 addEventListener('pagehide', dispose, { once: true });

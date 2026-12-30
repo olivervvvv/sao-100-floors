@@ -6,9 +6,10 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { applyBossMaterials } from './boss-mats.js';
+import { loadGlb } from './files.js';
 
 export const BOSS_MODEL = {
-  url: './models/bixi.glb',
+  url: 'models/bixi.glb',   // 經 files.js 的資產載入器讀取
   scale: 1,
   nodes: { // 必要：body、neck、head；其餘選配（缺了對應動作就不播）
     body: 'Body', neck: 'Neck', head: 'Head', jaw: 'Jaw',
@@ -19,7 +20,7 @@ export const BOSS_MODEL = {
 
 export async function loadBossModel(url = BOSS_MODEL.url, spec = BOSS_MODEL) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const gltf = await loader.loadAsync(url);
+  const gltf = url === BOSS_MODEL.url ? await loadGlb(loader, url) : await loader.loadAsync(url);   // ?boss=<glb> 偵錯用的外部模型直接讀網址
   const root = new THREE.Group(); root.name = 'bixi-root'; root.rotation.order = 'YXZ';
   root.add(gltf.scene); gltf.scene.scale.setScalar(spec.scale);
   const find = (n) => (n ? gltf.scene.getObjectByName(n) || null : null);
