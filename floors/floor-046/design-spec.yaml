@@ -1,7 +1,7 @@
-# 第 46 層機讀設計規格（design-spec v0.4-draft）
+# 第 46 層機讀設計規格（design-spec v0.7-draft）
 # 框景與水位數字的單一來源是 environment.yaml#gameplay_modifiers；本檔只引用，不重複定義。
 floor: 46
-version: "0.4-draft"
+version: "0.7-draft"
 provisional: true
 human_curator: "@olivervvvv"
 ai_assisted: true
@@ -32,9 +32,9 @@ floor_layout:
       - { id: "mansion_quarter", name_zh: "名宅區", note: "陳氏別業（陳家後人日後從京城遷來所置；陳韶華出嫁前住的陳府在京城，不在本層）與富商、文人宅院" }
   field:                            # 所有怪物只在城牆外
     - { id: "north_bamboo_willow", name_zh: "竹林與柳岸", direction: "北", leads_to: "bai_ancestral_house" }
-    - { id: "east_water_villages", name_zh: "江南水鄉", direction: "東", note: "運河、拱橋、烏篷船、桑田、荷塘、零星村落" }
-    - { id: "west_osmanthus_slope", name_zh: "桂坡", direction: "西", note: "花海梯坡，採集" }
-    - { id: "south_quench_valley", name_zh: "湯淬谷", direction: "南", note: "溫泉溪谷與淬火工坊" }
+    - { id: "east_water_villages", name_zh: "江南水鄉", direction: "東", note: "運河、拱橋、烏篷船、桑田、荷塘、零星村落；運河與荷塘邊有魚梁（渠獺）" }
+    - { id: "west_osmanthus_slope", name_zh: "桂坡", direction: "西", note: "石坎砌成的花海梯坡；下段採集，上段是桂坡獠豬領地" }
+    - { id: "south_quench_valley", name_zh: "湯淬谷", direction: "南", note: "溫泉溪谷與淬火工坊；溫泉溪匯入冷溪後的下游河段有魚梁（渠獺）" }
   labyrinth_entrance:
     id: "bai_ancestral_house"
     name_zh: "白家祖宅"
@@ -60,7 +60,7 @@ floor_layout:
       - { id: "court_west_pavilion", name_zh: "待晴亭" }
     exit_after_clear: "殿後樓梯通往第 47 層"
 
-# 0.5 整層座標（v0.4 新增；本計畫原創校準值，未經實機場景驗證）
+# 0.5 整層座標（v0.6 新增；本計畫原創校準值，未經實機場景驗證）
 # 路線 nodes 的折線長度與 #routes 的 length_m 相符（誤差 ≤ 1 m）；改節點時要一起重算。
 map:
   coordinate_system: {origin: "藏春城中央廣場轉移門", x: "東正", z: "南正", y_up: true, scale: "1 unit = 1 m"}
@@ -221,7 +221,7 @@ ecology:
     pack_size: [3, 5]
     zones: ["east_water_villages", "south_quench_valley"]
     active_when: "always"
-    behavior: "守著運河、荷塘與溫泉溪下游的魚梁；玩家靠近魚梁 10 m 內轉為敵對。一隻正面牽制，其餘繞到背後輪流撲咬，咬一口就退回水裡。離水 8 m 以上不追。"
+    behavior: "守著運河、荷塘與溫泉溪下游（匯入冷溪之後的河段）的魚梁；玩家靠近魚梁 10 m 內轉為敵對。一隻正面牽制，其餘繞到背後輪流撲咬，咬一口就退回水裡。離水 8 m 以上不追。"
     weakness: ["突刺", "引上岸（離水後移動速度下降）"]
     drop: ["獺皮（生活素材）", "魚乾（生活素材）"]
   - id: "mob_f046_osmanthus_boar"
@@ -231,12 +231,13 @@ ecology:
     pack_behavior: false
     zones: ["west_osmanthus_slope"]
     active_when: "always"
-    behavior: "獨行，領地是桂坡的梯坡；玩家踏進領地先刨地示警 3 秒，不退才直線衝撞。衝撞不轉彎，撞上梯坡的石坎會硬直 4 秒。"
+    territory: { count: 2, radius_m: 60, leash_m: 30, location: "桂坡上段，兩隻領地不重疊" }
+    behavior: "獨行，領地在桂坡梯坡的上段；玩家踏進領地先刨地示警 3 秒，不退才直線衝撞。衝撞不轉彎，撞上梯坡的石坎會硬直 4 秒。"
     weakness: ["側面斬擊", "誘牠撞石坎後的硬直"]
     drop: ["獠牙（生活素材）", "粗鬃皮（生活素材）"]
-ecology_food_chain_note: "水位 low 時小魚困在淺窪 → 汀鷺聚集 → 汀步路線最快但最危險；水位 high 時汀鷺散去，青鯉群浮上水面。城外：竹鼠（低階）啃竹筍與桑根 → 渠獺（中階群居）守魚梁、不進獠豬領地 → 桂坡獠豬（菁英）拱食竹鼠窩與坡上塊根"
+ecology_food_chain_note: "水位 low 時小魚困在淺窪 → 汀鷺聚集 → 汀步路線最快但最危險；水位 high 時汀鷺散去，青鯉群浮上水面。城外：竹鼠（低階，北側竹林）啃竹筍 → 渠獺（中階群居，東、南低地水系）守魚梁 → 桂坡獠豬（菁英，西側坡地）拱食坡上塊根；三者各據一方"
 
-# 5. NPC 作息（完整人格卡見 v0.3 npcs/）
+# 5. NPC 作息（完整人格卡見 npcs/）
 npc_schedule:
   - npc: "霍廣"
     routine_rule: "守舊規的世界裡，每日 06:00、12:00、18:00 例行放水；放水時刻優先於一切日常行程"
@@ -294,9 +295,10 @@ planting:
         - { id: "pear", name_zh: "梨", count: 2, note: "淡影的衣袖與髮際" }
         - { id: "peach", name_zh: "桃", count: 2, note: "淡影手中提燈的暖色光點" }
       note: "五株花樹、孤賞立石與水面倒影，只有在盛花、雨後晴光、薄霧未散時才疊成女子提燈回望的側影；含苞時看不出任何形狀"
-  town:
+  field:
     - zone: "桂坡"
       species: [{ id: "osmanthus", name_zh: "桂花", note: "花海梯坡的主調，採集花材與香料" }]
+  town:
     - zone: "藏春城花街"
       species: [{ id: "wisteria", name_zh: "紫藤", note: "茶寮與湯屋門前的藤架" }]
   forbidden: ["牡丹叢植（過於富麗）", "修剪成球形的灌木", "熱帶棕櫚", "任何現代園藝品種"]
