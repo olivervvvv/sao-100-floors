@@ -20,7 +20,8 @@ export const BOSS_MODEL = {
 
 export async function loadBossModel(url = BOSS_MODEL.url, spec = BOSS_MODEL) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const gltf = url === BOSS_MODEL.url ? await loadGlb(loader, url) : await loader.loadAsync(url);   // ?boss=<glb> 偵錯用的外部模型直接讀網址
+  const own = String(url).replace(/^\.\//, '');   // './models/bixi.glb' 與 'models/bixi.glb' 視為同一個檔
+  const gltf = own === 'models/bixi.glb' ? await loadGlb(loader, own) : await loader.loadAsync(url);   // ?boss=<glb> 偵錯用的外部模型直接讀網址
   const root = new THREE.Group(); root.name = 'bixi-root'; root.rotation.order = 'YXZ';
   root.add(gltf.scene); gltf.scene.scale.setScalar(spec.scale);
   const find = (n) => (n ? gltf.scene.getObjectByName(n) || null : null);
