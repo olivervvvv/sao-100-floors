@@ -201,6 +201,8 @@ failure_states:
 ecology:
   - id: "mob_f046_heron"
     name_zh: "汀鷺"
+    tier: "low"
+    level_range: [62, 63]
     active_when: "water_state = low"
     behavior: "在汀步周圍的淺水窪啄食受困小魚；玩家踏上牠覓食範圍內的汀步時轉為敵對"
     drop: ["鷺羽（生活素材）"]
@@ -211,8 +213,11 @@ ecology:
   - id: "mob_f046_bamboo_rat"
     name_zh: "竹鼠"
     tier: "low"
+    level_range: [61, 62]
+    zones: ["route_bamboo", "north_bamboo_willow", "east_water_villages", "west_osmanthus_slope", "south_quench_valley"]
     active_when: "always"
-    behavior: "竹徑上的低階群居怪，任何水位都在"
+    behavior: "水園竹徑與城外四區的低階群居怪，任何水位都在"
+    drop: ["竹鼠皮（生活素材）"]
   - id: "mob_f046_canal_otter"
     name_zh: "渠獺"
     tier: "mid"
@@ -231,11 +236,11 @@ ecology:
     pack_behavior: false
     zones: ["west_osmanthus_slope"]
     active_when: "always"
-    territory: { count: 2, radius_m: 60, leash_m: 30, location: "桂坡上段，兩隻領地不重疊" }
+    territory: { count: 2, alert_radius_m: 20, radius_m: 60, leash_m: 30, location: "桂坡上段，兩隻領地不重疊" }
     behavior: "獨行，領地在桂坡梯坡的上段；玩家踏進領地先刨地示警 3 秒，不退才直線衝撞。衝撞不轉彎，撞上梯坡的石坎會硬直 4 秒。"
     weakness: ["側面斬擊", "誘牠撞石坎後的硬直"]
     drop: ["獠牙（生活素材）", "粗鬃皮（生活素材）"]
-ecology_food_chain_note: "水位 low 時小魚困在淺窪 → 汀鷺聚集 → 汀步路線最快但最危險；水位 high 時汀鷺散去，青鯉群浮上水面。城外：竹鼠（低階，北側竹林）啃竹筍 → 渠獺（中階群居，東、南低地水系）守魚梁 → 桂坡獠豬（菁英，西側坡地）拱食坡上塊根；三者各據一方"
+ecology_food_chain_note: "水位 low 時小魚困在淺窪 → 汀鷺聚集 → 汀步路線最快但最危險；水位 high 時汀鷺散去，青鯉群浮上水面。城外：竹鼠（低階，城外四區與水園竹徑）啃竹筍與草根 → 渠獺（中階群居，東、南低地水系）守魚梁 → 桂坡獠豬（菁英，西側坡地）拱食坡上塊根；渠獺與獠豬各據一方"
 
 # 5. NPC 作息（完整人格卡見 npcs/）
 npc_schedule:
