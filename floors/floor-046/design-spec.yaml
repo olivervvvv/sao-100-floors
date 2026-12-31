@@ -29,7 +29,7 @@ floor_layout:
       - { id: "lord_manor", name_zh: "城主府", note: "攻略公告、懸賞、攻略會議", lord: "寧知秋（親王一脈的後人；npcs/npc-f046-ning-zhiqiu.md）", hook: "三閘鎖死於高水位的鎖閘令出自城主府；主線兩種抉擇都會動到這道命令，城主態度隨之改變（quests/quest-f046-locked-sluice-order.md）" }
       - { id: "flower_street", name_zh: "商店街（花街）", note: "湯屋、點茶茶寮（溫晴）、商行、藥鋪" }
       - { id: "smithy", name_zh: "鐵匠鋪", note: "淬火溫泉水由湯淬谷水車渠引入" }
-      - { id: "mansion_quarter", name_zh: "名宅區", note: "陳府舊宅（陳韶華娘家）與富商、文人宅院" }
+      - { id: "mansion_quarter", name_zh: "名宅區", note: "陳氏別業（陳家後人日後從京城遷來所置；陳韶華出嫁前住的陳府在京城，不在本層）與富商、文人宅院" }
   field:                            # 所有怪物只在城牆外
     - { id: "north_bamboo_willow", name_zh: "竹林與柳岸", direction: "北", leads_to: "bai_ancestral_house" }
     - { id: "east_water_villages", name_zh: "江南水鄉", direction: "東", note: "運河、拱橋、烏篷船、桑田、荷塘、零星村落" }
@@ -203,16 +203,38 @@ ecology:
     name_zh: "汀鷺"
     active_when: "water_state = low"
     behavior: "在汀步周圍的淺水窪啄食受困小魚；玩家踏上牠覓食範圍內的汀步時轉為敵對"
-    drop: ["鷺羽（插花支線素材）"]
+    drop: ["鷺羽（生活素材）"]
   - id: "mob_f046_carp_shoal"
     name_zh: "青鯉群"
     active_when: "water_state = high"
     behavior: "非敵對；成群游過時會擾亂水面，讓框內的倒影路標短暫看不清"
   - id: "mob_f046_bamboo_rat"
     name_zh: "竹鼠"
+    tier: "low"
     active_when: "always"
     behavior: "竹徑上的低階群居怪，任何水位都在"
-ecology_food_chain_note: "水位 low 時小魚困在淺窪 → 汀鷺聚集 → 汀步路線最快但最危險；水位 high 時汀鷺散去，青鯉群浮上水面"
+  - id: "mob_f046_canal_otter"
+    name_zh: "渠獺"
+    tier: "mid"
+    level_range: [62, 63]
+    pack_behavior: true
+    pack_size: [3, 5]
+    zones: ["east_water_villages", "south_quench_valley"]
+    active_when: "always"
+    behavior: "守著運河、荷塘與溫泉溪下游的魚梁；玩家靠近魚梁 10 m 內轉為敵對。一隻正面牽制，其餘繞到背後輪流撲咬，咬一口就退回水裡。離水 8 m 以上不追。"
+    weakness: ["突刺", "引上岸（離水後移動速度下降）"]
+    drop: ["獺皮（生活素材）", "魚乾（生活素材）"]
+  - id: "mob_f046_osmanthus_boar"
+    name_zh: "桂坡獠豬"
+    tier: "elite"
+    level_range: [64, 65]
+    pack_behavior: false
+    zones: ["west_osmanthus_slope"]
+    active_when: "always"
+    behavior: "獨行，領地是桂坡的梯坡；玩家踏進領地先刨地示警 3 秒，不退才直線衝撞。衝撞不轉彎，撞上梯坡的石坎會硬直 4 秒。"
+    weakness: ["側面斬擊", "誘牠撞石坎後的硬直"]
+    drop: ["獠牙（生活素材）", "粗鬃皮（生活素材）"]
+ecology_food_chain_note: "水位 low 時小魚困在淺窪 → 汀鷺聚集 → 汀步路線最快但最危險；水位 high 時汀鷺散去，青鯉群浮上水面。城外：竹鼠（低階）啃竹筍與桑根 → 渠獺（中階群居）守魚梁、不進獠豬領地 → 桂坡獠豬（菁英）拱食竹鼠窩與坡上塊根"
 
 # 5. NPC 作息（完整人格卡見 v0.3 npcs/）
 npc_schedule:
